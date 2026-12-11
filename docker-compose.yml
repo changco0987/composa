@@ -1,0 +1,49 @@
+# Composa: MySQL + API + web (nginx serves the app and proxies /api). Open http://localhost:${COMPOSA_PORT:-8080}
+#   cp .env.example .env    # then set the passwords
+#   docker compose up -d --build          # build locally
+#   COMPOSA_TAG=development docker compose pull && docker compose up -d   # or run published images
+services:
+  db:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: composa
+      MYSQL_USER: composa
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      retries: 30
+
+  api:
+    image: ghcr.io/changco0987/composa-api:${COMPOSA_TAG:-latest}
+    build: ./apps/api
+    restart: unless-stopped
+    environment:
+      ConnectionStrings__Default: Server=db;Port=3306;Database=composa;User=composa;Password=${MYSQL_PASSWORD}
+      Database__MigrateOnStartup: "true"
+      # Reachable only through the web container (no published port), so trusting its X-Forwarded-* is safe.
+      ForwardedHeaders__Enabled: "true"
+    volumes:
+      - dp-keys:/keys
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    image: ghcr.io/changco0987/composa-web:${COMPOSA_TAG:-latest}
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${COMPOSA_PORT:-8080}:8080"
+    depends_on:
+      - api
+
+volumes:
+  db-data:
+  dp-keys:

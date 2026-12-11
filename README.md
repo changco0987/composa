@@ -1,0 +1,183 @@
+# Composa
+
+**A team workspace for building, reviewing and sharing design systems.**
+
+Composa turns a design system — tokens, components, guidelines and brand assets — into something a team can work on together. Each person can start as many design-system ideas as they like. A design system stays a private **draft** while it's being shaped, and becomes a **published version** when it's ready to share: published versions never change, so everyone who opens "v3" sees exactly the same thing.
+
+## What you can do
+
+- **Own many design systems.** The home page lists *My design systems* and *Shared with me*.
+- **Edit the draft** (owner and editors only):
+  - **Tokens:** colours (with picker and WCAG contrast check), typography families and styles, spacing, radius and shadow; or the raw JSON in a code editor.
+  - **Components:** HTML previews rendered with the design system's tokens and shared styles, plus a README per component.
+  - **Docs:** Markdown guideline pages.
+  - **Assets:** logos, icons and fonts.
+- **Publish** an immutable version with release notes. Compare any two versions (or the draft), and restore an old version into the draft.
+- **Share:** keep it private to people you add (Viewer or Editor), or let everyone signed in view the published versions.
+- **Import and export** a zip in the claude.ai design-system artifact format. Export CSS variables and a Tailwind v4 `@theme` too.
+- **Safe collaboration without live co-editing:** if two people save the same thing, the second save is refused with a "Reload" prompt instead of overwriting.
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | React 19, TypeScript, Vite, Tailwind CSS v4 |
+| UI | Radix UI primitives, Lucide icons, Monaco editor (bundled), react-markdown |
+| Client data | TanStack Query, React Hook Form, Zod |
+| Backend | ASP.NET Core minimal APIs on .NET 10, C# |
+| Data | MySQL 8, Entity Framework Core 9, Pomelo provider |
+| Auth | Local accounts, `PasswordHasher`, HttpOnly cookie |
+| API docs | OpenAPI (built in), Swagger UI, TypeScript types generated with openapi-typescript |
+| Tests | xUnit + NetArchTest (backend), Vitest + Testing Library (frontend), Playwright (end-to-end) |
+| Tooling | pnpm workspaces |
+| Containers | Docker (API on ASP.NET runtime image, web on nginx), Docker Compose |
+| CI/CD | GitHub Actions, images published to GitHub Container Registry (GHCR) |
+
+Full rationale: [docs/design-system-application-tech-stack.md](docs/design-system-application-tech-stack.md).
+
+## Architecture
+
+| Decision | Choice |
+|---|---|
+| Frontend / backend | Separated, deployed independently |
+| Repository | Monorepo |
+| Backend | **Modular monolith**: one deployable API split into modules (Identity, DesignSystems, Tokens, Components, Docs, Assets, Releases). Each module owns its tables and exposes a small `Contracts` namespace; an architecture test fails the build if one module reaches into another's internals. |
+| Frontend | **Feature-based modules**: `src/features/<feature>/{api,components,routes}`; features never import each other, shared code lives in `src/shared/` (enforced by a test). |
+| Communication | REST + JSON, errors as RFC 7807 Problem Details |
+| API contract | OpenAPI document generated at build time → TypeScript client types |
+| Concurrency | Optimistic: every editable resource has a `version`; a stale save returns HTTP 409 |
+| Releases | Immutable JSON snapshots, captured from every module through one `ISnapshotContributor` interface (also used by restore and import) |
+| Security | Component previews run in an empty-`sandbox` iframe with a strict CSP; Markdown never renders raw HTML; access checked on every design-system route (404 if you can't see it, 403 if you can't change it); cross-site state changes rejected |
+| Microservices / real-time | Not initially |
+
+```
+apps/
+  api/                 ASP.NET Core API (src/Composa.Api, tests/Composa.Api.Tests, openapi/)
+  web/                 React app (src/app, src/features, src/shared, e2e/)
+packages/
+  schemas/             Token document schema, CSS/Tailwind export, contrast, snapshot diff
+  api-client/          Typed fetch client + types generated from the API's OpenAPI document
+docs/
+  architecture/        Decisions, module map, data formats and the full REST contract
+```
+
+Details: [docs/architecture/README.md](docs/architecture/README.md).
+
+## Getting started
+
+### Prerequisites
+
+- .NET 10 SDK (`dotnet --list-sdks` shows `10.x`)
+- Node 22 and pnpm (`corepack enable pnpm`)
+- MySQL 8
+
+### 1. Database (once)
+
+```sh
+sudo mysql <<'SQL'
+CREATE USER IF NOT EXISTS 'composa'@'localhost' IDENTIFIED BY 'composa_dev_pw';
+GRANT ALL ON `composa\_%`.* TO 'composa'@'localhost';
+CREATE DATABASE IF NOT EXISTS composa_dev;
+SQL
+```
+
+This local development account is what `apps/api/src/Composa.Api/appsettings.Development.json` uses. Use your own secrets for any shared environment (`ConnectionStrings__Default`).
+
+### 2. Install and migrate
+
+```sh
+pnpm install
+cd apps/api
+dotnet tool restore
+dotnet tool run dotnet-ef database update --project src/Composa.Api
+cd ../..
+```
+
+### 3. Run
+
+```sh
+dotnet run --project apps/api/src/Composa.Api   # API  → http://localhost:5180  (Swagger: /swagger)
+pnpm dev                                        # Web  → http://localhost:5175
+```
+
+Register an account, then create a design system or **Import** a zip.
+
+### Tests
+
+```sh
+dotnet test apps/api      # backend; DB tests create and drop composa_test_* databases
+                          # (override the server with COMPOSA_TEST_MYSQL)
+pnpm test                 # frontend unit tests
+pnpm e2e                  # end-to-end; needs the API running
+                          # first time: pnpm --filter web exec playwright install chromium
+```
+
+### After changing the API
+
+Building the API rewrites `apps/api/openapi/Composa.Api.json`. Regenerate the client types and type-check:
+
+```sh
+pnpm --filter @composa/api-client gen && pnpm typecheck
+```
+
+## Run with Docker
+
+Runs MySQL, the API and the web app (nginx serves the app and proxies `/api`, so everything is one origin). Migrations run on API start-up.
+
+```sh
+cp .env.example .env              # set MYSQL_PASSWORD and MYSQL_ROOT_PASSWORD
+docker compose up -d --build      # → http://localhost:8080
+```
+
+To run the images CI published instead of building them:
+
+```sh
+echo <token with read:packages> | docker login ghcr.io -u <github-user> --password-stdin
+COMPOSA_TAG=development docker compose pull && docker compose up -d
+```
+
+| Volume | Holds |
+|---|---|
+| `db-data` | MySQL data |
+| `dp-keys` | ASP.NET data-protection keys (sign-in cookies survive restarts). Keep it with the database backups. |
+
+API settings for containers (environment variables): `ConnectionStrings__Default`, `Database__MigrateOnStartup`, `DataProtection__KeysPath` (set to `/keys` in the image), `ForwardedHeaders__Enabled` (only when the API is reachable solely through the proxy), `Cors__Origins__0`.
+
+## CI/CD
+
+[`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml) runs on every pull request and on pushes to `main`, `development` and `sandbox`:
+
+| Job | Checks |
+|---|---|
+| API | Release build, the committed OpenAPI document is current, xUnit tests against a MySQL service |
+| Web | Generated API client types are current, type-check, Vitest, production build |
+| End-to-end | Playwright against the production build served with the production security headers; fails on any CSP violation |
+| Docker | `docker compose up --build`, then health, page, headers and a registration through nginx |
+| Publish (pushes only) | Builds and pushes `ghcr.io/changco0987/composa-api` and `composa-web` |
+
+Image tags: the branch name (`main`, `development`, `sandbox`), `sha-<commit>`, `latest` for `main`, and `1.2.3` for a `v1.2.3` tag. Deploying is pulling a tag with the compose file above on the target host.
+
+## Branches
+
+Every change reaches `main` through pull requests, one stage at a time:
+
+```
+feature/* ──PR──▶ development ──PR──▶ sandbox ──PR──▶ main
+```
+
+| Branch | Purpose | Receives PRs from |
+|---|---|---|
+| `feature/*`, `fix/*`, `chore/*`, `docs/*` | One change each, branched from `development` | — |
+| `development` | Integration; CI publishes `development` images | work branches |
+| `sandbox` | Pre-release testing and demos; CI publishes `sandbox` images | `development` only |
+| `main` | Released code; CI publishes `latest` images | `sandbox` only |
+
+Never push to `development`, `sandbox` or `main` directly. The **PR flow** check ([`.github/workflows/pr-flow.yml`](.github/workflows/pr-flow.yml)) fails any pull request that skips a stage. GitHub can only *block* direct pushes and failing merges with branch protection, which needs GitHub Pro or a public repository. With either one, protect all three branches: require a pull request, and require the **PR flow** and **CI/CD** checks.
+
+## Before deploying
+
+The Docker setup already sends a Content-Security-Policy, forwards client IPs to the API and keeps data-protection keys in a volume. Still to decide per environment:
+
+- Put TLS in front of port 8080 (a load balancer or reverse proxy). Have it set `X-Forwarded-Proto: https` and keep the API unpublished, so cookies are marked `Secure`.
+- Use strong, unique database passwords in `.env` and back up both volumes.
+- If the web app and API are hosted on different sites, set `Cors:Origins` and switch the cookie to `SameSite=None; Secure`.

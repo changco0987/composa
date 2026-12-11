@@ -1,0 +1,27 @@
+// Wire types come from the backend's OpenAPI doc (src/schema.gen.ts, regenerate with `pnpm --filter @composa/api-client gen`).
+// Only JSON documents the API types as free-form JsonNode are narrowed here, to the shapes in @composa/schemas.
+import type { Snapshot, TokenDocument } from "@composa/schemas";
+import type { components } from "./schema.gen.ts";
+export type { Snapshot, TokenDocument };
+
+type S = components["schemas"];
+
+export type UserDto = S["UserDto"];
+export type Visibility = S["Visibility"];
+export type MyRole = Exclude<S["AccessLevel"], "none">; // the API never returns "none"
+export type MemberRole = S["MemberRole"];
+export type DesignSystemSummary = Omit<S["DesignSystemSummary"], "myRole"> & { myRole: MyRole };
+export type MemberDto = S["MemberDto"];
+export type ActivityDto = S["ActivityDto"];
+export type ComponentDto = S["ComponentDto"];
+export type ComponentInput = Required<S["ComponentInput"]>;
+export type DocPageDto = S["DocPageDto"];
+export type DocPageInput = Required<S["DocPageInput"]>;
+export type AssetDto = S["AssetDto"];
+export type ReleaseSummary = S["ReleaseSummary"];
+
+export type TokensResponse = Omit<S["TokensDto"], "document"> & { document: TokenDocument };
+export type StylesResponse = S["StylesDto"];
+export type ReleaseDetail = { release: ReleaseSummary; snapshot: Snapshot };
+
+export interface ProblemDetails { type?: string | null; title?: string | null; status?: number | null; detail?: string | null; errors?: Record<string, string[]>; [k: string]: unknown }

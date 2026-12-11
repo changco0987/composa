@@ -1,0 +1,99 @@
+import { expect, test, type Page } from "@playwright/test";
+import JSZip from "jszip";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+
+// Needs the API on :5180 (Vite on :5175 is started by playwright.config.ts).
+const FIXTURE = join(import.meta.dirname, "../../api/tests/Composa.Api.Tests/Fixtures/workify");
+
+async function buildZip(): Promise<Buffer> {
+  const zip = new JSZip();
+  const walk = (d: string) => {
+    for (const f of readdirSync(d)) {
+      const p = join(d, f);
+      if (statSync(p).isDirectory()) walk(p);
+      else zip.file(relative(FIXTURE, p).split("\\").join("/"), readFileSync(p));
+    }
+  };
+  walk(FIXTURE);
+  return zip.generateAsync({ type: "nodebuffer" });
+}
+
+async function register(page: Page, name: string, email: string) {
+  await page.goto("/register");
+  await page.getByLabel("Display name", { exact: true }).fill(name);
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByLabel("Password", { exact: true }).fill("Passw0rd!123");
+  await page.getByRole("button", { name: "Register", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Design systems", exact: true })).toBeVisible();
+}
+
+// Content-Security-Policy violations and uncaught errors fail the test (the preview run uses production headers).
+function watchErrors(page: Page, errors: string[]) {
+  page.on("console", (m) => { if (m.type() === "error" && /content security policy|refused to/i.test(m.text())) errors.push(m.text()); });
+  page.on("pageerror", (e) => errors.push(e.message));
+}
+
+test("import, edit, publish, share, read-only view", async ({ browser }) => {
+  const errors: string[] = [];
+  const stamp = Date.now();
+  const nameB = `Viewer B ${stamp}`;
+  const ctxB = await browser.newContext();
+  const pageB = await ctxB.newPage();
+  watchErrors(pageB, errors);
+  await register(pageB, nameB, `b-${stamp}@example.com`);
+
+  const ctxA = await browser.newContext();
+  const page = await ctxA.newPage();
+  watchErrors(page, errors);
+  await register(page, `Owner A ${stamp}`, `a-${stamp}@example.com`);
+
+  // Import the fixture zip
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await page.getByLabel("Zip file", { exact: true }).setInputFiles({ name: "workify.zip", mimeType: "application/zip", buffer: await buildZip() });
+  await page.getByRole("dialog").getByRole("button", { name: "Import", exact: true }).click();
+  await expect(page).toHaveURL(/\/ds\/[0-9a-f-]+\/tokens/);
+  const dsName = ((await page.getByRole("heading", { level: 1 }).first().textContent()) ?? "").trim();
+  expect(dsName).not.toBe("");
+
+  // Components render as previews
+  await page.getByRole("link", { name: "Components", exact: true }).click();
+  await expect(page.locator('iframe[title^="Preview of"]').first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Actions", exact: true })).toBeVisible();
+
+  // Edit a token and save
+  await page.getByRole("link", { name: "Tokens", exact: true }).click();
+  const value = page.getByLabel("Value of color-primary", { exact: true });
+  await value.fill("#7b1114");
+  await expect(page.getByText("Unsaved changes")).toBeVisible();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Unsaved changes")).toBeHidden();
+
+  // The code editor (bundled Monaco, web workers) loads under the CSP
+  await page.getByRole("tab", { name: "Raw JSON", exact: true }).click();
+  await expect(page.locator(".monaco-editor").first()).toBeVisible();
+
+  // Publish v1
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await page.getByLabel("Release notes", { exact: true }).fill("First release");
+  await page.getByRole("dialog").getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(page.getByText("Published v1").first()).toBeVisible();
+
+  // Share with B as viewer
+  await page.getByRole("link", { name: "Sharing", exact: true }).click();
+  await page.getByLabel("Search by name or email", { exact: true }).fill(nameB);
+  await page.getByRole("button", { name: `Add ${nameB}` }).click();
+  await expect(page.getByRole("button", { name: `Remove ${nameB}` })).toBeVisible();
+
+  // B sees it under "Shared with me" and has no edit controls
+  await pageB.goto("/");
+  const shared = pageB.getByRole("region", { name: "Shared with me" });
+  await expect(shared.getByText(dsName, { exact: true }).first()).toBeVisible();
+  await shared.getByRole("link", { name: dsName }).click();
+  await expect(pageB).toHaveURL(/\/v\/1\/tokens/);
+  await expect(pageB.getByText("v1 (read-only)")).toBeVisible();
+  await expect(pageB.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
+  await expect(pageB.getByRole("button", { name: "Publish", exact: true })).toHaveCount(0);
+  await expect(pageB.getByLabel("Value of color-primary", { exact: true })).toHaveAttribute("readonly", "");
+  expect(errors).toEqual([]);
+});

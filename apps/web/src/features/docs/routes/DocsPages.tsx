@@ -1,0 +1,52 @@
+import { Pencil, Plus, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { Link, useNavigate, useParams } from "react-router";
+import { Button, ConfirmDialog, ErrorBox, Loading, PageTitle } from "../../../shared/ui.tsx";
+import { useDeleteDoc, useDocs, useSaveDoc } from "../api/queries.ts";
+import { DocForm } from "../components/DocForm.tsx";
+import { DocBody, DocList } from "../components/Views.tsx";
+
+export function DocsPage() {
+  const id = useParams().id!;
+  const q = useDocs(id);
+  if (q.isLoading) return <Loading />;
+  if (q.error) return <ErrorBox error={q.error} />;
+  return (
+    <div>
+      <PageTitle actions={<Link to={`/ds/${id}/docs/new`}><Button variant="primary"><Plus size={14} />New page</Button></Link>}>Docs</PageTitle>
+      <DocList pages={q.data!} hrefFor={(d) => `/ds/${id}/docs/${q.data!.find((x) => x.slug === d.slug)!.id}`} />
+    </div>
+  );
+}
+
+export function DocPage() {
+  const id = useParams().id!;
+  const pid = useParams().pageId!;
+  const nav = useNavigate();
+  const q = useDocs(id);
+  const save = useSaveDoc(id);
+  const del = useDeleteDoc(id);
+  const [editing, setEditing] = useState(pid === "new");
+  const [confirm, setConfirm] = useState(false);
+  if (q.isLoading) return <Loading />;
+  if (q.error) return <ErrorBox error={q.error} />;
+  const isNew = pid === "new";
+  const page = q.data!.find((d) => d.id === pid);
+  if (!isNew && !page) return <ErrorBox error={new Error("Page not found")} />;
+  return (
+    <div>
+      <PageTitle actions={!isNew && <>
+        {!editing && <Button onClick={() => setEditing(true)}><Pencil size={14} />Edit</Button>}
+        <Button variant="danger" onClick={() => setConfirm(true)}><Trash2 size={14} />Delete</Button>
+      </>}>{isNew ? "New page" : page!.title}</PageTitle>
+      {editing ? (
+        <DocForm key={page?.version ?? "new"} initial={page ?? { slug: "", title: "", markdown: "", order: q.data!.length }} saving={save.isPending}
+          onSave={(input) => save.mutate({ pageId: page?.id, version: page?.version, input }, {
+            onSuccess: (r) => { if (isNew) nav(`/ds/${id}/docs/${r.id}`, { replace: true }); else setEditing(false); },
+          })} />
+      ) : <DocBody page={page!} />}
+      <ConfirmDialog open={confirm} onOpenChange={setConfirm} danger title="Delete page" description={`Delete ${page?.title}?`} confirmLabel="Delete" busy={del.isPending}
+        onConfirm={() => del.mutate(pid, { onSuccess: () => nav(`/ds/${id}/docs`) })} />
+    </div>
+  );
+}
