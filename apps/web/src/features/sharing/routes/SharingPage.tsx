@@ -1,0 +1,82 @@
+import type { MemberRole } from "@composa/api-client";
+import { Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useParams } from "react-router";
+import { useDesignSystem } from "../../../shared/api/hooks.ts";
+import { Button, Card, ErrorBox, Field, Input, Loading, PageTitle, Select } from "../../../shared/ui.tsx";
+import { useMembers, useRemoveMember, useSetMember, useSetVisibility, useUserSearch } from "../api/queries.ts";
+
+function AddPerson({ id, existing }: { id: string; existing: Set<string> }) {
+  const [text, setText] = useState("");
+  const [debounced, setDebounced] = useState("");
+  const [role, setRole] = useState<MemberRole>("viewer");
+  const setMember = useSetMember(id);
+  useEffect(() => { const t = setTimeout(() => setDebounced(text.trim()), 300); return () => clearTimeout(t); }, [text]);
+  const results = useUserSearch(debounced);
+  const list = (results.data ?? []).filter((u) => !existing.has(u.id));
+  return (
+    <Card className="mb-4">
+      <h2 className="mb-2 font-semibold">Add person</h2>
+      <div className="flex flex-wrap items-end gap-3">
+        <Field label="Search by name or email">{(i) => <Input id={i} role="combobox" aria-expanded={list.length > 0} aria-controls="user-results" aria-autocomplete="list" value={text} onChange={(e) => setText(e.target.value)} />}</Field>
+        <Field label="Role for new person">{(i) => <Select id={i} value={role} onChange={(e) => setRole(e.target.value as MemberRole)}><option value="viewer">Viewer</option><option value="editor">Editor</option></Select>}</Field>
+      </div>
+      {debounced.length >= 2 && (
+        <ul id="user-results" role="listbox" aria-label="Matching people" className="mt-2 divide-y rounded-lg border border-neutral-200">
+          {list.length === 0 && <li className="p-2 text-sm text-neutral-500">{results.isFetching ? "Searching…" : "No matches"}</li>}
+          {list.map((u) => (
+            <li key={u.id} role="option" aria-selected="false" className="flex items-center justify-between p-2 text-sm">
+              <span>{u.displayName} <span className="text-neutral-500">{u.email}</span></span>
+              <Button disabled={setMember.isPending} aria-label={`Add ${u.displayName}`} onClick={() => setMember.mutate({ userId: u.id, role }, { onSuccess: () => { setText(""); setDebounced(""); } })}>Add</Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+export function SharingPage() {
+  const id = useParams().id!;
+  const ds = useDesignSystem(id);
+  const members = useMembers(id);
+  const setVis = useSetVisibility(id);
+  const setMember = useSetMember(id);
+  const remove = useRemoveMember(id);
+  if (ds.isLoading || members.isLoading) return <Loading />;
+  if (ds.error || members.error || !ds.data) return <ErrorBox error={ds.error ?? members.error} />;
+  if (ds.data.myRole !== "owner") return <div><PageTitle>Sharing</PageTitle><p className="text-neutral-600">Only the owner ({ds.data.ownerName}) can change who has access.</p></div>;
+  const vis = ds.data.visibility;
+  return (
+    <div className="max-w-3xl">
+      <PageTitle>Sharing</PageTitle>
+      <Card className="mb-4">
+        <fieldset disabled={setVis.isPending}>
+          <legend className="mb-2 font-semibold">Visibility</legend>
+          {([["private", "Private — only people you add"], ["allUsers", "All signed-in users can view published versions"]] as const).map(([v, label]) => (
+            <label key={v} className="mb-1 flex items-center gap-2 text-sm">
+              <input type="radio" name="visibility" checked={vis === v} onChange={() => setVis.mutate(v)} />{label}
+            </label>
+          ))}
+        </fieldset>
+      </Card>
+      <AddPerson id={id} existing={new Set(members.data!.map((m) => m.userId))} />
+      <Card>
+        <h2 className="mb-2 font-semibold">Members</h2>
+        <table className="w-full text-sm">
+          <thead><tr className="text-left text-xs text-neutral-500"><th className="py-1">Person</th><th>Role</th><th><span className="sr-only">Actions</span></th></tr></thead>
+          <tbody>
+            {members.data!.map((m) => (
+              <tr key={m.userId} className="border-t border-neutral-200">
+                <td className="py-1.5">{m.displayName} <span className="text-neutral-500">{m.email}</span></td>
+                <td><Select aria-label={`Role of ${m.displayName}`} className="w-32" value={m.role} onChange={(e) => setMember.mutate({ userId: m.userId, role: e.target.value as MemberRole })}><option value="viewer">Viewer</option><option value="editor">Editor</option></Select></td>
+                <td className="text-right"><Button variant="ghost" aria-label={`Remove ${m.displayName}`} onClick={() => remove.mutate(m.userId)}><Trash2 size={14} /></Button></td>
+              </tr>
+            ))}
+            {members.data!.length === 0 && <tr><td colSpan={3} className="py-3 text-neutral-500">No members yet.</td></tr>}
+          </tbody>
+        </table>
+      </Card>
+    </div>
+  );
+}

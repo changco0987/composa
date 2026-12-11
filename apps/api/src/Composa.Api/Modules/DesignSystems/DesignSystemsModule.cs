@@ -1,0 +1,164 @@
+using System.Text.Json.Nodes;
+using Composa.Api.Modules.DesignSystems.Contracts;
+using Composa.Api.Modules.Identity.Contracts;
+using Composa.Api.Modules.Releases.Contracts;
+using Composa.Api.Shared;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.EntityFrameworkCore;
+
+namespace Composa.Api.Modules.DesignSystems;
+
+public sealed record CreateDesignSystemRequest(string Name, string? Description);
+public sealed record UpdateDesignSystemRequest(string Name, string? Description, int Version);
+public sealed record SetVisibilityRequest(Visibility Visibility);
+public sealed record SetMemberRequest(MemberRole Role);
+public sealed record MemberDto(Guid UserId, string Email, string DisplayName, MemberRole Role);
+public sealed record ActivityDto(DateTime At, string UserName, string Action, string Summary);
+
+public static class DesignSystemsModule
+{
+    public static IServiceCollection AddDesignSystemsModule(this IServiceCollection s)
+    {
+        s.AddScoped<IDesignSystemAccess, DesignSystemAccess>();
+        s.AddScoped<IDraftActivity, DraftActivity>();
+        s.AddScoped<IDesignSystemCatalog, DesignSystemCatalog>();
+        return s;
+    }
+
+    public static void MapDesignSystemsEndpoints(this RouteGroupBuilder api)
+    {
+        var g = api.MapGroup("/design-systems").WithTags("Design systems");
+        g.MapGet("", List);
+        g.MapPost("", Create).ProducesProblem(400);
+        var one = "/{id:guid}";
+        g.MapGet(one, Get).RequireAccess(AccessLevel.Reader);
+        g.MapPatch(one, Update).RequireAccess(AccessLevel.Editor).ProducesProblem(400).ProducesProblem(409);
+        g.MapPut(one + "/visibility", SetVisibility).RequireAccess(AccessLevel.Owner);
+        g.MapDelete(one, Delete).RequireAccess(AccessLevel.Owner);
+        g.MapGet(one + "/members", Members).RequireAccess(AccessLevel.Editor);
+        g.MapPut(one + "/members/{userId:guid}", SetMember).RequireAccess(AccessLevel.Owner).ProducesProblem(400);
+        g.MapDelete(one + "/members/{userId:guid}", RemoveMember).RequireAccess(AccessLevel.Owner);
+        g.MapGet(one + "/activity", Activity).RequireAccess(AccessLevel.Editor);
+    }
+
+    private static List<string> ValidateName(string? name, string? description)
+    {
+        var e = new List<string>();
+        if (string.IsNullOrWhiteSpace(name) || name.Trim().Length > 100) e.Add("Name must be 1-100 characters.");
+        if ((description ?? "").Length > 500) e.Add("Description must be at most 500 characters.");
+        return e;
+    }
+
+    // shortcut: loads every design system the user could see, filtered in memory; fine for hundreds, page/filter in SQL beyond that
+    private static async Task<Ok<DesignSystemSummary[]>> List(string? scope, ICurrentUser me, AppDbContext db, IReleaseInfo releases, IUserDirectory users)
+    {
+        var uid = me.Id;
+        var rows = await db.Set<DesignSystem>().AsNoTracking()
+            .Where(d => d.OwnerId == uid || d.Visibility == Visibility.AllUsers || db.Set<DesignSystemMember>().Any(m => m.DesignSystemId == d.Id && m.UserId == uid))
+            .Select(d => new { Ds = d, Role = db.Set<DesignSystemMember>().Where(m => m.DesignSystemId == d.Id && m.UserId == uid).Select(m => (MemberRole?)m.Role).FirstOrDefault() })
+            .ToListAsync();
+        var latest = await releases.GetLatestAsync(rows.Select(r => r.Ds.Id).ToList());
+        var owners = await users.GetUsersAsync(rows.Select(r => r.Ds.OwnerId));
+        var mine = scope != "shared";
+        var result = new List<DesignSystemSummary>();
+        foreach (var r in rows)
+        {
+            var level = r.Ds.OwnerId == uid ? AccessLevel.Owner
+                : r.Role == MemberRole.Editor ? AccessLevel.Editor
+                : r.Role == MemberRole.Viewer ? AccessLevel.Viewer
+                : r.Ds.Visibility == Visibility.AllUsers && latest.ContainsKey(r.Ds.Id) ? AccessLevel.Reader : AccessLevel.None;
+            if (level == AccessLevel.None) continue;
+            if (mine != (level is AccessLevel.Owner or AccessLevel.Editor)) continue;
+            result.Add(DesignSystemCatalog.ToSummary(r.Ds, level, latest.GetValueOrDefault(r.Ds.Id), owners));
+        }
+        return TypedResults.Ok(result.OrderByDescending(s => s.UpdatedAt).ToArray());
+    }
+
+    private static async Task<Results<Created<DesignSystemSummary>, ProblemHttpResult>> Create(CreateDesignSystemRequest req, ICurrentUser me, AppDbContext db,
+        IDesignSystemCatalog catalog, IDraftActivity activity, IEnumerable<ISnapshotContributor> contributors)
+    {
+        var errors = ValidateName(req.Name, req.Description);
+        if (errors.Count > 0) return Problems.Invalid(errors);
+        var name = req.Name.Trim();
+        var id = catalog.Create(name, (req.Description ?? "").Trim(), me.Id);
+        foreach (var c in contributors) await c.RestoreAsync(id, EmptySnapshotPart(c.Key, name));
+        await activity.RecordAsync(id, "design-system.create", $"Created \"{name}\"");
+        await db.SaveChangesAsync();
+        return TypedResults.Created($"/api/design-systems/{id}", await catalog.GetSummaryAsync(id, AccessLevel.Owner));
+    }
+
+    private static JsonNode EmptySnapshotPart(string key, string name) => key switch
+    {
+        "tokens" => new JsonObject
+        {
+            ["name"] = name, ["version"] = 1,
+            ["color"] = new JsonObject { ["themes"] = new JsonArray(new JsonObject { ["id"] = "light", ["name"] = "Light" }), ["tokens"] = new JsonArray() },
+            ["type"] = new JsonObject { ["fonts"] = new JsonArray(), ["families"] = new JsonObject(), ["groups"] = new JsonArray() },
+            ["spacing"] = new JsonObject { ["tokens"] = new JsonArray() },
+            ["radius"] = new JsonObject { ["tokens"] = new JsonArray() },
+            ["shadow"] = new JsonObject { ["tokens"] = new JsonArray() },
+        },
+        "styles" => JsonValue.Create("")!,
+        _ => new JsonArray(),
+    };
+
+    private static async Task<Ok<DesignSystemSummary>> Get(Guid id, HttpContext http, AppDbContext db, IDesignSystemCatalog catalog) =>
+        TypedResults.Ok(await catalog.GetSummaryAsync(id, http.AccessLevelOf()));
+
+    private static async Task<Results<Ok<DesignSystemSummary>, ProblemHttpResult>> Update(Guid id, UpdateDesignSystemRequest req, HttpContext http, AppDbContext db, IDesignSystemCatalog catalog)
+    {
+        var errors = ValidateName(req.Name, req.Description);
+        if (errors.Count > 0) return Problems.Invalid(errors);
+        var name = req.Name.Trim(); var desc = (req.Description ?? "").Trim();
+        var rows = await db.Set<DesignSystem>().Where(d => d.Id == id && d.Version == req.Version)
+            .ExecuteUpdateAsync(s => s.SetProperty(d => d.Name, name).SetProperty(d => d.Description, desc).SetProperty(d => d.Version, d => d.Version + 1));
+        if (rows == 0) return Problems.EditConflict();
+        return TypedResults.Ok(await catalog.GetSummaryAsync(id, http.AccessLevelOf()));
+    }
+
+    private static async Task<Ok<DesignSystemSummary>> SetVisibility(Guid id, SetVisibilityRequest req, HttpContext http, AppDbContext db, IDesignSystemCatalog catalog)
+    {
+        await db.Set<DesignSystem>().Where(d => d.Id == id).ExecuteUpdateAsync(s => s.SetProperty(d => d.Visibility, req.Visibility));
+        return TypedResults.Ok(await catalog.GetSummaryAsync(id, http.AccessLevelOf()));
+    }
+
+    private static async Task<NoContent> Delete(Guid id, AppDbContext db)
+    {
+        await db.Set<DesignSystem>().Where(d => d.Id == id).ExecuteDeleteAsync(); // FKs cascade to every module's tables
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<Ok<MemberDto[]>> Members(Guid id, AppDbContext db, IUserDirectory users)
+    {
+        var members = await db.Set<DesignSystemMember>().AsNoTracking().Where(m => m.DesignSystemId == id).ToListAsync();
+        var info = await users.GetUsersAsync(members.Select(m => m.UserId));
+        return TypedResults.Ok(members.Where(m => info.ContainsKey(m.UserId))
+            .Select(m => new MemberDto(m.UserId, info[m.UserId].Email, info[m.UserId].DisplayName, m.Role)).OrderBy(m => m.DisplayName).ToArray());
+    }
+
+    private static async Task<Results<Ok<MemberDto>, ProblemHttpResult>> SetMember(Guid id, Guid userId, SetMemberRequest req, AppDbContext db, IUserDirectory users)
+    {
+        if (!Enum.IsDefined(req.Role)) return Problems.BadRequest("Role must be editor or viewer.");
+        var ds = await db.Set<DesignSystem>().AsNoTracking().SingleAsync(d => d.Id == id);
+        if (ds.OwnerId == userId) return Problems.BadRequest("The owner cannot be added as a member.");
+        if ((await users.GetUsersAsync([userId])).GetValueOrDefault(userId) is not { } user) return Problems.NotFound("User not found");
+        var m = await db.Set<DesignSystemMember>().SingleOrDefaultAsync(x => x.DesignSystemId == id && x.UserId == userId);
+        if (m is null) db.Add(new DesignSystemMember { DesignSystemId = id, UserId = userId, Role = req.Role });
+        else m.Role = req.Role;
+        await db.SaveChangesAsync();
+        return TypedResults.Ok(new MemberDto(userId, user.Email, user.DisplayName, req.Role));
+    }
+
+    private static async Task<NoContent> RemoveMember(Guid id, Guid userId, AppDbContext db)
+    {
+        await db.Set<DesignSystemMember>().Where(m => m.DesignSystemId == id && m.UserId == userId).ExecuteDeleteAsync();
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<Ok<ActivityDto[]>> Activity(Guid id, AppDbContext db, IUserDirectory users)
+    {
+        var rows = await db.Set<AuditLog>().AsNoTracking().Where(a => a.DesignSystemId == id).OrderByDescending(a => a.At).Take(50).ToListAsync();
+        var names = await users.GetUsersAsync(rows.Select(r => r.UserId));
+        return TypedResults.Ok(rows.Select(r => new ActivityDto(r.At, names.GetValueOrDefault(r.UserId)?.DisplayName ?? "Unknown", r.Action, r.Summary)).ToArray());
+    }
+}

@@ -1,0 +1,43 @@
+{
+  "v": 3,
+  "assetGroups": {
+    "Logos": {
+      "files": {
+        "favicon-workify.svg": {
+          "blob": "1ab8deb59d7ab5de60ba94c622f4add7",
+          "name": "favicon-workify.svg",
+          "size": 253,
+          "type": "image/svg+xml"
+        }
+      },
+      "name": "Logos",
+      "order": [
+        "favicon-workify.svg"
+      ],
+      "tile": "l"
+    }
+  },
+  "blobs": {},
+  "createdOnFiles": {
+    "at": "2026-12-10T15:31:51Z",
+    "v": 1
+  },
+  "docs": {
+    "readme": "project/README.md",
+    "sections": []
+  },
+  "groups": [
+    "Logos"
+  ],
+  "lastChange": {
+    "by": "Claude",
+    "at": "2026-12-11T15:00:00Z",
+    "via": "Claude Code",
+    "note": "Proposal: table row actions become icon buttons with tooltips (Wireframe: row actions as icons); table card and phone wireframes updated."
+  },
+  "layout": "files",
+  "libraries": [],
+  "namespace": "Workify",
+  "sections": {},
+  "title": "Workify design system (draft)"
+}
