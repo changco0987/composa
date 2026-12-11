@@ -1,0 +1,43 @@
+using System.Text.Json.Nodes;
+
+namespace Composa.Api.Modules.DesignSystems.Contracts;
+
+/// <summary>None &lt; Reader &lt; Viewer &lt; Editor &lt; Owner.</summary>
+public enum AccessLevel { None = 0, Reader, Viewer, Editor, Owner }
+
+public interface IDesignSystemAccess
+{
+    Task<AccessLevel> GetLevelAsync(Guid designSystemId, Guid userId, CancellationToken ct = default);
+}
+
+public interface IDraftActivity
+{
+    /// <summary>Adds an audit row and (unless <paramref name="touchDraft"/> is false) bumps DraftChangedAt. Does not save: the caller's SaveChanges commits it with the change.</summary>
+    Task RecordAsync(Guid designSystemId, string action, string summary, bool touchDraft = true);
+}
+
+/// <summary>One slice of a snapshot. Restore must not save; the caller saves once so the whole restore is one transaction.</summary>
+public interface ISnapshotContributor
+{
+    string Key { get; }
+    Task<JsonNode> CaptureAsync(Guid designSystemId);
+    Task RestoreAsync(Guid designSystemId, JsonNode part);
+}
+
+/// <summary>Thrown by contributors when a snapshot part is invalid; mapped to 400.</summary>
+public sealed class SnapshotValidationException(string message) : Exception(message);
+
+public enum Visibility { Private, AllUsers }
+
+public sealed record DesignSystemSummary(Guid Id, string Name, string Description, Guid OwnerId, string OwnerName, Visibility Visibility,
+    AccessLevel MyRole, int? LatestRelease, DateTime? LatestReleaseAt, bool HasUnpublishedChanges, DateTime UpdatedAt, int Version);
+
+public sealed record DesignSystemInfo(Guid Id, string Name, string Description);
+
+public interface IDesignSystemCatalog
+{
+    Task<DesignSystemInfo?> GetAsync(Guid id, CancellationToken ct = default);
+    /// <summary>Adds a new design system to the context (not saved) and returns its id.</summary>
+    Task<DesignSystemSummary> GetSummaryAsync(Guid id, AccessLevel myRole, CancellationToken ct = default);
+    Guid Create(string name, string description, Guid ownerId);
+}
