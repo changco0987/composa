@@ -1,0 +1,22 @@
+{
+  "name": "@composa/api-client",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests",
+    "gen": "openapi-typescript ../../apps/api/openapi/Composa.Api.json -o src/schema.gen.ts"
+  },
+  "dependencies": {
+    "@composa/schemas": "workspace:*"
+  },
+  "devDependencies": {
+    "openapi-typescript": "^7.13.0",
+    "typescript": "^5.9.0",
+    "vitest": "^5.1.2"
+  }
+}
