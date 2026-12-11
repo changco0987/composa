@@ -1,0 +1,176 @@
+name: CI/CD
+
+# CI on every pull request and push. CD on pushes to main / development / sandbox and v* tags:
+# publishes ghcr.io/<owner>/composa-api and composa-web, tagged with the branch, sha-<commit>,
+# `latest` for main, and the version for v* tags.
+on:
+  push:
+    branches: [main, development, sandbox]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  api:
+    name: API build and tests
+    runs-on: ubuntu-24.04
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s --health-retries=30
+    env:
+      COMPOSA_TEST_MYSQL: Server=127.0.0.1;Port=3306;User=root;Password=root
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet build apps/api -c Release
+      - name: OpenAPI document is committed and current
+        run: git diff --exit-code apps/api/openapi || { echo "::error::Build the API locally and commit apps/api/openapi/Composa.Api.json"; exit 1; }
+      - run: dotnet test apps/api -c Release --no-build
+
+  web:
+    name: Web type-check, tests and build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: API client types match the OpenAPI document
+        run: pnpm --filter @composa/api-client gen && git diff --exit-code packages/api-client/src/schema.gen.ts || { echo "::error::Run pnpm --filter @composa/api-client gen and commit"; exit 1; }
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm --filter web build
+
+  e2e:
+    name: End-to-end (production build, production headers)
+    needs: [api, web]
+    runs-on: ubuntu-24.04
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s --health-retries=30
+    env:
+      ConnectionStrings__Default: Server=127.0.0.1;Port=3306;Database=composa_e2e;User=root;Password=root
+      Database__MigrateOnStartup: "true"
+      E2E_PREVIEW: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Start API
+        run: |
+          dotnet run --project apps/api/src/Composa.Api -c Release --urls http://localhost:5180 > api.log 2>&1 &
+          timeout 180 bash -c 'until curl -sf http://localhost:5180/api/health; do sleep 2; done'
+      - run: pnpm --filter web build
+      - run: pnpm --filter web exec playwright install --with-deps chromium
+      - run: pnpm e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: e2e-report
+          path: |
+            apps/web/playwright-report
+            apps/web/test-results
+            api.log
+          retention-days: 7
+
+  compose-smoke:
+    name: Docker images start together
+    needs: [api, web]
+    runs-on: ubuntu-24.04
+    env:
+      MYSQL_PASSWORD: ci-password
+      MYSQL_ROOT_PASSWORD: ci-root-password
+      COMPOSA_TAG: ci
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose up -d --build --wait
+      - name: App, API and database answer through nginx
+        run: |
+          timeout 120 bash -c 'until curl -sf http://localhost:8080/api/health; do sleep 2; done'
+          curl -sf http://localhost:8080/ | grep -q '<title>Composa</title>'
+          curl -sfI http://localhost:8080/ | grep -qi '^content-security-policy:'
+          curl -sf -X POST http://localhost:8080/api/auth/register -H 'Content-Type: application/json' \
+            -d '{"email":"smoke@example.test","displayName":"Smoke","password":"smoke-pass-123"}' | grep -q smoke@example.test
+      - if: failure()
+        run: docker compose logs
+      - if: always()
+        run: docker compose down -v
+
+  images:
+    name: Publish ${{ matrix.image }} image
+    needs: [e2e, compose-smoke]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - image: api
+            context: apps/api
+            file: apps/api/Dockerfile
+          - image: web
+            context: .
+            file: apps/web/Dockerfile
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/composa-${{ matrix.image }}
+          tags: |
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+            type=sha
+            type=raw,value=latest,enable={{is_default_branch}}
+      - uses: docker/build-push-action@v7
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
