@@ -1,0 +1,83 @@
+import type * as T from "./types.ts";
+
+export class ApiError extends Error {
+  constructor(public status: number, public problem: T.ProblemDetails | null) {
+    super(problem?.detail || problem?.title || `HTTP ${status}`);
+  }
+  get isConflict() { return this.status === 409; }
+}
+
+async function request<R>(method: string, path: string, body?: unknown, form?: FormData): Promise<R> {
+  const init: RequestInit = { method, credentials: "include", headers: { Accept: "application/json" } };
+  if (form) init.body = form;
+  else if (body !== undefined) {
+    init.body = JSON.stringify(body);
+    (init.headers as Record<string, string>)["Content-Type"] = "application/json";
+  }
+  const res = await fetch(`/api${path}`, init);
+  if (!res.ok) {
+    let problem: T.ProblemDetails | null = null;
+    try { problem = await res.json(); } catch { /* not JSON */ }
+    throw new ApiError(res.status, problem);
+  }
+  if (res.status === 204) return undefined as R;
+  return (await res.json()) as R;
+}
+
+const get = <R>(p: string) => request<R>("GET", p);
+const send = <R>(m: string, p: string, b?: unknown) => request<R>(m, p, b);
+const ds = (id: string) => `/design-systems/${id}`;
+
+export const api = {
+  auth: {
+    register: (b: { email: string; displayName: string; password: string }) => send<T.UserDto>("POST", "/auth/register", b),
+    login: (b: { email: string; password: string }) => send<T.UserDto>("POST", "/auth/login", b),
+    logout: () => send<void>("POST", "/auth/logout"),
+    me: () => get<T.UserDto>("/auth/me"),
+    searchUsers: (query: string) => get<T.UserDto[]>(`/users?query=${encodeURIComponent(query)}`),
+  },
+  designSystems: {
+    list: (scope: "mine" | "shared") => get<T.DesignSystemSummary[]>(`/design-systems?scope=${scope}`),
+    create: (b: { name: string; description?: string }) => send<T.DesignSystemSummary>("POST", "/design-systems", b),
+    import: (file: File) => { const f = new FormData(); f.append("file", file); return request<T.DesignSystemSummary>("POST", "/design-systems/import", undefined, f); },
+    get: (id: string) => get<T.DesignSystemSummary>(ds(id)),
+    update: (id: string, b: { name: string; description: string; version: number }) => send<T.DesignSystemSummary>("PATCH", ds(id), b),
+    setVisibility: (id: string, visibility: T.Visibility) => send<T.DesignSystemSummary>("PUT", `${ds(id)}/visibility`, { visibility }),
+    remove: (id: string) => send<void>("DELETE", ds(id)),
+    members: (id: string) => get<T.MemberDto[]>(`${ds(id)}/members`),
+    setMember: (id: string, userId: string, role: T.MemberRole) => send<T.MemberDto>("PUT", `${ds(id)}/members/${userId}`, { role }),
+    removeMember: (id: string, userId: string) => send<void>("DELETE", `${ds(id)}/members/${userId}`),
+    activity: (id: string) => get<T.ActivityDto[]>(`${ds(id)}/activity`),
+  },
+  draft: {
+    tokens: (id: string) => get<T.TokensResponse>(`${ds(id)}/draft/tokens`),
+    saveTokens: (id: string, b: T.TokensResponse) => send<T.TokensResponse>("PUT", `${ds(id)}/draft/tokens`, b),
+    styles: (id: string) => get<T.StylesResponse>(`${ds(id)}/draft/styles`),
+    saveStyles: (id: string, b: T.StylesResponse) => send<T.StylesResponse>("PUT", `${ds(id)}/draft/styles`, b),
+    components: (id: string) => get<T.ComponentDto[]>(`${ds(id)}/draft/components`),
+    createComponent: (id: string, b: T.ComponentInput) => send<T.ComponentDto>("POST", `${ds(id)}/draft/components`, b),
+    updateComponent: (id: string, cid: string, b: T.ComponentInput & { version: number }) => send<T.ComponentDto>("PUT", `${ds(id)}/draft/components/${cid}`, b),
+    deleteComponent: (id: string, cid: string) => send<void>("DELETE", `${ds(id)}/draft/components/${cid}`),
+    docs: (id: string) => get<T.DocPageDto[]>(`${ds(id)}/draft/docs`),
+    createDoc: (id: string, b: T.DocPageInput) => send<T.DocPageDto>("POST", `${ds(id)}/draft/docs`, b),
+    updateDoc: (id: string, pid: string, b: T.DocPageInput & { version: number }) => send<T.DocPageDto>("PUT", `${ds(id)}/draft/docs/${pid}`, b),
+    deleteDoc: (id: string, pid: string) => send<void>("DELETE", `${ds(id)}/draft/docs/${pid}`),
+    assets: (id: string) => get<T.AssetDto[]>(`${ds(id)}/draft/assets`),
+    uploadAsset: (id: string, file: File, group: string) => {
+      const f = new FormData(); f.append("file", file); f.append("group", group);
+      return request<T.AssetDto>("POST", `${ds(id)}/draft/assets`, undefined, f);
+    },
+    deleteAsset: (id: string, aid: string) => send<void>("DELETE", `${ds(id)}/draft/assets/${aid}`),
+    assetUrl: (id: string, aid: string) => `/api${ds(id)}/draft/assets/${aid}/content`,
+    snapshot: (id: string) => get<T.Snapshot>(`${ds(id)}/draft/snapshot`),
+    exportUrl: (id: string) => `/api${ds(id)}/draft/export.zip`,
+  },
+  releases: {
+    list: (id: string) => get<T.ReleaseSummary[]>(`${ds(id)}/releases`),
+    publish: (id: string, notes: string) => send<T.ReleaseSummary>("POST", `${ds(id)}/releases`, { notes }),
+    get: (id: string, n: number) => get<T.ReleaseDetail>(`${ds(id)}/releases/${n}`),
+    assetUrl: (id: string, n: number, sha256: string) => `/api${ds(id)}/releases/${n}/assets/${sha256}`,
+    exportUrl: (id: string, n: number) => `/api${ds(id)}/releases/${n}/export.zip`,
+    restore: (id: string, n: number) => send<void>("POST", `${ds(id)}/releases/${n}/restore`),
+  },
+};
