@@ -1,0 +1,36 @@
+import { api } from "@composa/api-client";
+import { useRef, useState } from "react";
+import { useParams } from "react-router";
+import { handleMutationError } from "../../../shared/errors.ts";
+import { Button, Card, ErrorBox, Field, Input, Loading, PageTitle } from "../../../shared/ui.tsx";
+import { useAssets, useDeleteAsset, useUploadAsset } from "../api/queries.ts";
+import { AssetGrid } from "../components/AssetGrid.tsx";
+
+export function AssetsPage() {
+  const id = useParams().id!;
+  const q = useAssets(id);
+  const upload = useUploadAsset(id);
+  const del = useDeleteAsset(id);
+  const [group, setGroup] = useState("Logos");
+  const [file, setFile] = useState<File | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  if (q.isLoading) return <Loading />;
+  if (q.error) return <ErrorBox error={q.error} />;
+  return (
+    <div>
+      <PageTitle>Assets</PageTitle>
+      <Card className="mb-6">
+        <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => {
+          e.preventDefault();
+          if (file) upload.mutate({ file, group }, { onSuccess: () => { setFile(null); if (fileRef.current) fileRef.current.value = ""; }, onError: (err) => handleMutationError(err) });
+        }}>
+          <Field label="File">{(i) => <Input id={i} ref={fileRef} type="file" accept="image/svg+xml,image/png,image/jpeg,image/webp,image/gif,font/woff2,.woff2" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />}</Field>
+          <Field label="Group">{(i) => <Input id={i} value={group} onChange={(e) => setGroup(e.target.value)} />}</Field>
+          <Button type="submit" variant="primary" disabled={!file || !group.trim() || upload.isPending}>Upload</Button>
+        </form>
+      </Card>
+      <AssetGrid assets={q.data!} urlFor={(a) => api.draft.assetUrl(id, a.id)}
+        onDelete={(a) => confirm(`Delete ${a.fileName}? Published versions keep their copy.`) && del.mutate(a.id, { onError: (err) => handleMutationError(err) })} />
+    </div>
+  );
+}
