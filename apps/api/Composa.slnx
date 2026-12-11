@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Composa.Api/Composa.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Composa.Api.Tests/Composa.Api.Tests.csproj" />
+  </Folder>
+</Solution>
