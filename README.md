@@ -30,6 +30,8 @@ Composa turns a design system — tokens, components, guidelines and brand asset
 | API docs | OpenAPI (built in), Swagger UI, TypeScript types generated with openapi-typescript |
 | Tests | xUnit + NetArchTest (backend), Vitest + Testing Library (frontend), Playwright (end-to-end) |
 | Tooling | pnpm workspaces |
+| Containers | Docker (API on ASP.NET runtime image, web on nginx), Docker Compose |
+| CI/CD | GitHub Actions, images published to GitHub Container Registry (GHCR) |
 
 Full rationale: [docs/design-system-application-tech-stack.md](docs/design-system-application-tech-stack.md).
 
@@ -118,6 +120,43 @@ Building the API rewrites `apps/api/openapi/Composa.Api.json`. Regenerate the cl
 pnpm --filter @composa/api-client gen && pnpm typecheck
 ```
 
+## Run with Docker
+
+Runs MySQL, the API and the web app (nginx serves the app and proxies `/api`, so everything is one origin). Migrations run on API start-up.
+
+```sh
+cp .env.example .env              # set MYSQL_PASSWORD and MYSQL_ROOT_PASSWORD
+docker compose up -d --build      # → http://localhost:8080
+```
+
+To run the images CI published instead of building them:
+
+```sh
+echo <token with read:packages> | docker login ghcr.io -u <github-user> --password-stdin
+COMPOSA_TAG=development docker compose pull && docker compose up -d
+```
+
+| Volume | Holds |
+|---|---|
+| `db-data` | MySQL data |
+| `dp-keys` | ASP.NET data-protection keys (sign-in cookies survive restarts). Keep it with the database backups. |
+
+API settings for containers (environment variables): `ConnectionStrings__Default`, `Database__MigrateOnStartup`, `DataProtection__KeysPath` (set to `/keys` in the image), `ForwardedHeaders__Enabled` (only when the API is reachable solely through the proxy), `Cors__Origins__0`.
+
+## CI/CD
+
+[`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml) runs on every pull request and on pushes to `main`, `development` and `sandbox`:
+
+| Job | Checks |
+|---|---|
+| API | Release build, the committed OpenAPI document is current, xUnit tests against a MySQL service |
+| Web | Generated API client types are current, type-check, Vitest, production build |
+| End-to-end | Playwright against the production build served with the production security headers; fails on any CSP violation |
+| Docker | `docker compose up --build`, then health, page, headers and a registration through nginx |
+| Publish (pushes only) | Builds and pushes `ghcr.io/changco0987/composa-api` and `composa-web` |
+
+Image tags: the branch name (`main`, `development`, `sandbox`), `sha-<commit>`, `latest` for `main`, and `1.2.3` for a `v1.2.3` tag. Deploying is pulling a tag with the compose file above on the target host.
+
 ## Branches
 
 | Branch | Purpose |
@@ -129,7 +168,8 @@ pnpm --filter @composa/api-client gen && pnpm typecheck
 
 ## Before deploying
 
-- Add a Content-Security-Policy header for the web app.
-- Configure forwarded headers so the login rate limit sees real client IPs behind a proxy.
-- Persist ASP.NET data-protection keys, so sign-in cookies survive restarts and work across instances.
-- If the web app and API are on different sites, set `Cors:Origins` and switch the cookie to `SameSite=None; Secure`.
+The Docker setup already sends a Content-Security-Policy, forwards client IPs to the API and keeps data-protection keys in a volume. Still to decide per environment:
+
+- Put TLS in front of port 8080 (a load balancer or reverse proxy). Have it set `X-Forwarded-Proto: https` and keep the API unpublished, so cookies are marked `Secure`.
+- Use strong, unique database passwords in `.env` and back up both volumes.
+- If the web app and API are hosted on different sites, set `Cors:Origins` and switch the cookie to `SameSite=None; Secure`.

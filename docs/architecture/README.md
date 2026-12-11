@@ -205,3 +205,6 @@ On 409: toast "Someone else saved this first. Reload to see their changes." with
 - **Untrusted values in the app's own DOM:** colour swatches render only values that `CSS.supports("color")` accepts. Markdown renders images only from `/api/` or `data:image/` URLs.
 - **Monaco** is bundled locally (no CDN).
 - **Export round trip:** `"` in a component group/subtitle becomes `'`, and runs of `-` collapse to one (the `@dsCard` header has no escapes). Doc titles are re-derived from the first `# ` heading.
+- **Containers:** `apps/api/Dockerfile` (ASP.NET runtime, non-root, port 8080, keys in `/keys`) and `apps/web/Dockerfile` (nginx serving the build and proxying `/api`, so the cookie stays same-origin). `nginx.conf` is the single source of the security headers; `vite preview` serves the same ones for the e2e run.
+- **API runtime switches:** `Database:MigrateOnStartup`, `DataProtection:KeysPath`, `ForwardedHeaders:Enabled`; `GET /api/health` (anonymous, checks the database).
+- **OpenAPI paths are sorted** by a document transformer so the committed file is byte-stable for the CI drift check.
