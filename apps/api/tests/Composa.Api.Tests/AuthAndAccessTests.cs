@@ -1,0 +1,159 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json.Nodes;
+using Composa.Api.Tests.Support;
+
+namespace Composa.Api.Tests;
+
+[Collection("api")]
+public class AuthAndAccessTests(ApiFixture api)
+{
+    private static string Url(JsonNode ds, string rest = "") => $"/api/design-systems/{(string)ds["id"]!}{rest}";
+
+    [Fact]
+    public async Task Register_login_me_logout()
+    {
+        var c = api.Anonymous();
+        var email = $"a-{Guid.NewGuid():N}@Example.test";
+        var reg = await c.PostAsJsonAsync("/api/auth/register", new { email = "  " + email + " ", displayName = "Ann", password = "password-123" });
+        Assert.Equal(HttpStatusCode.OK, reg.StatusCode);
+        var me = (await c.GetFromJsonAsync<JsonNode>("/api/auth/me"))!;
+        Assert.Equal(email.ToLowerInvariant(), (string)me["email"]!);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await c.PostAsync("/api/auth/logout", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await c.GetAsync("/api/auth/me")).StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await c.PostAsJsonAsync("/api/auth/login", new { email, password = "password-123" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await c.GetAsync("/api/auth/me")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Duplicate_email_is_409_and_bad_input_is_400()
+    {
+        var u = await api.NewUserAsync();
+        var c = api.Anonymous();
+        Assert.Equal(HttpStatusCode.Conflict, (await c.PostAsJsonAsync("/api/auth/register", new { email = u.Email.ToUpperInvariant(), displayName = "x", password = "password-123" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await c.PostAsJsonAsync("/api/auth/register", new { email = "nope", displayName = "x", password = "short" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Lockout_after_five_bad_attempts()
+    {
+        var u = await api.NewUserAsync();
+        var c = api.Anonymous();
+        for (var i = 0; i < 5; i++)
+            Assert.Equal(HttpStatusCode.Unauthorized, (await c.PostAsJsonAsync("/api/auth/login", new { email = u.Email, password = "wrong-password" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await c.PostAsJsonAsync("/api/auth/login", new { email = u.Email, password = "correct-horse-1" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await c.PostAsJsonAsync("/api/auth/login", new { email = "nobody@example.test", password = "correct-horse-1" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Parallel_bad_attempts_still_lock_the_account()
+    {
+        var u = await api.NewUserAsync();
+        var c = api.Anonymous();
+        await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => c.PostAsJsonAsync("/api/auth/login", new { email = u.Email, password = "wrong-password" })));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await c.PostAsJsonAsync("/api/auth/login", new { email = u.Email, password = "correct-horse-1" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Cross_site_state_change_is_blocked()
+    {
+        var u = await api.NewUserAsync();
+        var req = new HttpRequestMessage(HttpMethod.Post, "/api/design-systems") { Content = JsonContent.Create(new { name = "x" }) };
+        req.Headers.Add("Sec-Fetch-Site", "same-site");
+        req.Headers.Add("Origin", "http://localhost:9999");
+        Assert.Equal(HttpStatusCode.Forbidden, (await u.Http.SendAsync(req)).StatusCode);
+        var ok = new HttpRequestMessage(HttpMethod.Post, "/api/design-systems") { Content = JsonContent.Create(new { name = "x" }) };
+        ok.Headers.Add("Sec-Fetch-Site", "same-origin");
+        Assert.Equal(HttpStatusCode.Created, (await u.Http.SendAsync(ok)).StatusCode);
+    }
+
+    [Fact]
+    public async Task User_search_excludes_caller_and_needs_two_chars()
+    {
+        var a = await api.NewUserAsync("zqsearch");
+        var b = await api.NewUserAsync("zqsearch");
+        var hits = (await a.Http.GetFromJsonAsync<JsonArray>("/api/users?query=zqsearch"))!;
+        Assert.Contains(hits, h => (string)h!["email"]! == b.Email);
+        Assert.DoesNotContain(hits, h => (string)h!["email"]! == a.Email);
+        Assert.Empty((await a.Http.GetFromJsonAsync<JsonArray>("/api/users?query=z"))!);
+    }
+
+    [Fact]
+    public async Task Access_matrix()
+    {
+        var owner = await api.NewUserAsync("owner"); var editor = await api.NewUserAsync("editor"); var viewer = await api.NewUserAsync("viewer");
+        var reader = await api.NewUserAsync("reader"); var third = await api.NewUserAsync("third");
+        var anon = api.Anonymous();
+
+        var ds = await owner.CreateDesignSystemAsync();
+        Assert.Equal(HttpStatusCode.OK, await owner.StatusAsync(HttpMethod.Put, Url(ds, $"/members/{editor.Id}"), new { role = "editor" }));
+        Assert.Equal(HttpStatusCode.OK, await owner.StatusAsync(HttpMethod.Put, Url(ds, $"/members/{viewer.Id}"), new { role = "viewer" }));
+        Assert.Equal(HttpStatusCode.BadRequest, await owner.StatusAsync(HttpMethod.Put, Url(ds, $"/members/{owner.Id}"), new { role = "editor" }));
+
+        // Private and never published: only owner, editor and viewer can see it.
+        var unrelated = await api.NewUserAsync("unrelated");
+        foreach (var rest in new[] { "", "/draft/tokens", "/releases", "/members" })
+            Assert.Equal(HttpStatusCode.NotFound, await unrelated.StatusAsync(HttpMethod.Get, Url(ds, rest)));
+        Assert.Equal(HttpStatusCode.NotFound, await unrelated.StatusAsync(HttpMethod.Delete, Url(ds)));
+
+        // Publish and open to all signed-in users: reader appears.
+        Assert.Equal(HttpStatusCode.Created, await owner.StatusAsync(HttpMethod.Post, Url(ds, "/releases"), new { notes = "v1" }));
+        Assert.Equal(HttpStatusCode.OK, await owner.StatusAsync(HttpMethod.Put, Url(ds, "/visibility"), new { visibility = "allUsers" }));
+
+        async Task<HttpStatusCode[]> Run(TestUser u)
+        {
+            var tokens = await owner.GetJsonAsync(Url(ds, "/draft/tokens"));
+            return
+            [
+                await u.StatusAsync(HttpMethod.Get, Url(ds, "/draft/tokens")),
+                await u.StatusAsync(HttpMethod.Put, Url(ds, "/draft/tokens"), new { document = tokens["document"], version = (int)tokens["version"]! }),
+                await u.StatusAsync(HttpMethod.Get, Url(ds, "/releases")),
+                await u.StatusAsync(HttpMethod.Put, Url(ds, $"/members/{third.Id}"), new { role = "viewer" }),
+                await u.StatusAsync(HttpMethod.Delete, Url(ds)),
+            ];
+        }
+        const HttpStatusCode Ok = HttpStatusCode.OK, Forbidden = HttpStatusCode.Forbidden;
+        Assert.Equal([Forbidden, Forbidden, Ok, Forbidden, Forbidden], await Run(reader));
+        Assert.Equal([Forbidden, Forbidden, Ok, Forbidden, Forbidden], await Run(viewer));
+        Assert.Equal([Ok, Ok, Ok, Forbidden, Forbidden], await Run(editor));
+        Assert.Equal(HttpStatusCode.OK, await reader.StatusAsync(HttpMethod.Get, Url(ds)));
+        Assert.Equal("reader", (string)(await reader.GetJsonAsync(Url(ds)))["myRole"]!);
+
+        var anonymous = new[] { "", "/draft/tokens", "/releases", "/members", "/activity", "/draft/export.zip" };
+        foreach (var rest in anonymous)
+            Assert.Equal(HttpStatusCode.Unauthorized, (await anon.GetAsync(Url(ds, rest))).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anon.DeleteAsync(Url(ds))).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anon.GetAsync("/api/design-systems")).StatusCode);
+
+        Assert.Equal([Ok, Ok, Ok, Ok, HttpStatusCode.NoContent], await Run(owner)); // last request deletes it
+        Assert.Equal(HttpStatusCode.NotFound, await owner.StatusAsync(HttpMethod.Get, Url(ds)));
+    }
+
+    [Fact]
+    public async Task Reader_only_exists_once_something_is_published()
+    {
+        var owner = await api.NewUserAsync(); var other = await api.NewUserAsync();
+        var ds = await owner.CreateDesignSystemAsync();
+        await owner.StatusAsync(HttpMethod.Put, Url(ds, "/visibility"), new { visibility = "allUsers" });
+        Assert.Equal(HttpStatusCode.NotFound, await other.StatusAsync(HttpMethod.Get, Url(ds)));
+        Assert.Equal(HttpStatusCode.NotFound, await other.StatusAsync(HttpMethod.Get, Url(ds, "/releases")));
+        Assert.Empty((await other.Http.GetFromJsonAsync<JsonArray>("/api/design-systems?scope=shared"))!);
+
+        await owner.StatusAsync(HttpMethod.Post, Url(ds, "/releases"), new { notes = "first" });
+        Assert.Equal(HttpStatusCode.OK, await other.StatusAsync(HttpMethod.Get, Url(ds)));
+        var shared = (await other.Http.GetFromJsonAsync<JsonArray>("/api/design-systems?scope=shared"))!;
+        Assert.Equal((string)ds["id"]!, (string)shared.Single()!["id"]!);
+        Assert.Empty((await other.Http.GetFromJsonAsync<JsonArray>("/api/design-systems?scope=mine"))!);
+        Assert.Single((await owner.Http.GetFromJsonAsync<JsonArray>("/api/design-systems?scope=mine"))!, d => (string)d!["id"]! == (string)ds["id"]!);
+    }
+
+    [Fact]
+    public async Task Non_json_bodies_are_rejected()
+    {
+        var u = await api.NewUserAsync();
+        var res = await u.Http.PostAsync("/api/design-systems", new StringContent("{\"name\":\"x\"}", System.Text.Encoding.UTF8, "text/plain"));
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, res.StatusCode);
+    }
+}
