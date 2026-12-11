@@ -28,15 +28,24 @@ async function register(page: Page, name: string, email: string) {
   await expect(page.getByRole("heading", { name: "Design systems", exact: true })).toBeVisible();
 }
 
+// Content-Security-Policy violations and uncaught errors fail the test (the preview run uses production headers).
+function watchErrors(page: Page, errors: string[]) {
+  page.on("console", (m) => { if (m.type() === "error" && /content security policy|refused to/i.test(m.text())) errors.push(m.text()); });
+  page.on("pageerror", (e) => errors.push(e.message));
+}
+
 test("import, edit, publish, share, read-only view", async ({ browser }) => {
+  const errors: string[] = [];
   const stamp = Date.now();
   const nameB = `Viewer B ${stamp}`;
   const ctxB = await browser.newContext();
   const pageB = await ctxB.newPage();
+  watchErrors(pageB, errors);
   await register(pageB, nameB, `b-${stamp}@example.com`);
 
   const ctxA = await browser.newContext();
   const page = await ctxA.newPage();
+  watchErrors(page, errors);
   await register(page, `Owner A ${stamp}`, `a-${stamp}@example.com`);
 
   // Import the fixture zip
@@ -60,6 +69,10 @@ test("import, edit, publish, share, read-only view", async ({ browser }) => {
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Unsaved changes")).toBeHidden();
 
+  // The code editor (bundled Monaco, web workers) loads under the CSP
+  await page.getByRole("tab", { name: "Raw JSON", exact: true }).click();
+  await expect(page.locator(".monaco-editor").first()).toBeVisible();
+
   // Publish v1
   await page.getByRole("button", { name: "Publish", exact: true }).click();
   await page.getByLabel("Release notes", { exact: true }).fill("First release");
@@ -82,4 +95,5 @@ test("import, edit, publish, share, read-only view", async ({ browser }) => {
   await expect(pageB.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
   await expect(pageB.getByRole("button", { name: "Publish", exact: true })).toHaveCount(0);
   await expect(pageB.getByLabel("Value of color-primary", { exact: true })).toHaveAttribute("readonly", "");
+  expect(errors).toEqual([]);
 });

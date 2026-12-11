@@ -11,6 +11,8 @@ using Composa.Api.Modules.Tokens;
 using Composa.Api.Shared;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -29,7 +31,14 @@ services.ConfigureHttpJsonOptions(o =>
 });
 services.AddProblemDetails();
 services.AddExceptionHandler<ApiExceptionHandler>();
-services.AddOpenApi();
+services.AddOpenApi(o => o.AddDocumentTransformer((doc, _, _) =>
+{
+    // Endpoint discovery order varies between builds; sorted paths keep the committed OpenAPI file stable for the CI drift check.
+    var sorted = doc.Paths.OrderBy(p => p.Key, StringComparer.Ordinal).ToList();
+    doc.Paths.Clear();
+    foreach (var (path, item) in sorted) doc.Paths.Add(path, item);
+    return Task.CompletedTask;
+}));
 
 services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(o =>
 {
@@ -60,6 +69,21 @@ var corsOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>
 if (corsOrigins.Length > 0)
     services.AddCors(o => o.AddPolicy("web", p => p.WithOrigins(corsOrigins).AllowCredentials().AllowAnyHeader().AllowAnyMethod()));
 
+// Containers: cookie-encryption keys must survive restarts and be shared by every instance, or everyone is signed out.
+if (builder.Configuration["DataProtection:KeysPath"] is { Length: > 0 } keysPath)
+    services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(keysPath)).SetApplicationName("Composa");
+
+// Behind the web container's reverse proxy: take the client IP (rate limiting) and scheme (Secure cookies) from X-Forwarded-*.
+// Only enable when the API is reachable solely through that proxy, because every proxy is trusted.
+var behindProxy = builder.Configuration.GetValue<bool>("ForwardedHeaders:Enabled");
+if (behindProxy)
+    services.Configure<ForwardedHeadersOptions>(o =>
+    {
+        o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        o.KnownIPNetworks.Clear();
+        o.KnownProxies.Clear();
+    });
+
 // JSON endpoints stay small; import and asset upload raise their own limit with RequestSizeLimit metadata.
 builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 2 * 1024 * 1024);
 
@@ -67,6 +91,13 @@ services.AddIdentityModule().AddDesignSystemsModule().AddTokensModule().AddCompo
 
 var app = builder.Build();
 
+if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
+{
+    using var scope = app.Services.CreateScope();
+    await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync(); // EF takes a lock, so parallel instances are safe
+}
+
+if (behindProxy) app.UseForwardedHeaders();
 app.UseExceptionHandler();
 if (corsOrigins.Length > 0) app.UseCors("web");
 // CSRF: SameSite=Lax still lets same-site pages (sibling subdomains, other localhost ports) post forms with the cookie.
@@ -94,6 +125,8 @@ if (app.Environment.IsDevelopment())
 }
 
 var api = app.MapGroup("/api");
+api.MapGet("/health", async (AppDbContext db) => await db.Database.CanConnectAsync() ? Results.Ok(new { status = "ok" }) : Results.StatusCode(503))
+    .AllowAnonymous().ExcludeFromDescription();
 api.MapIdentityEndpoints();
 api.MapDesignSystemsEndpoints();
 api.MapTokensEndpoints();
