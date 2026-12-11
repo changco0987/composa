@@ -159,12 +159,20 @@ Image tags: the branch name (`main`, `development`, `sandbox`), `sha-<commit>`, 
 
 ## Branches
 
-| Branch | Purpose |
-|---|---|
-| `main` | Stable, released code |
-| `development` | Integration branch; feature branches merge here |
-| `sandbox` | Free-form experiments and demos, branched from `development` |
-| `feature/*` | One feature each, merged into `development` |
+Every change reaches `main` through pull requests, one stage at a time:
+
+```
+feature/* ──PR──▶ development ──PR──▶ sandbox ──PR──▶ main
+```
+
+| Branch | Purpose | Receives PRs from |
+|---|---|---|
+| `feature/*`, `fix/*`, `chore/*`, `docs/*` | One change each, branched from `development` | — |
+| `development` | Integration; CI publishes `development` images | work branches |
+| `sandbox` | Pre-release testing and demos; CI publishes `sandbox` images | `development` only |
+| `main` | Released code; CI publishes `latest` images | `sandbox` only |
+
+Never push to `development`, `sandbox` or `main` directly. The **PR flow** check ([`.github/workflows/pr-flow.yml`](.github/workflows/pr-flow.yml)) fails any pull request that skips a stage. GitHub can only *block* direct pushes and failing merges with branch protection, which needs GitHub Pro or a public repository. With either one, protect all three branches: require a pull request, and require the **PR flow** and **CI/CD** checks.
 
 ## Before deploying
 

@@ -1,0 +1,28 @@
+name: PR flow
+
+# Changes move feature/* → development → sandbox → main, always by pull request.
+# Branch protection isn't available for this private repository on the free plan, so this check is the guard:
+# it fails any pull request that skips a stage.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+    branches: [main, sandbox, development]
+
+permissions: {}
+
+jobs:
+  flow:
+    name: Pull request follows the branch flow
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          BASE: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          case "$BASE:$HEAD_REF" in
+            main:sandbox | sandbox:development) exit 0 ;;
+            development:main | development:sandbox) ;;
+            development:*) exit 0 ;;
+          esac
+          echo "::error::'$HEAD_REF' cannot be merged into '$BASE'. Flow: feature branch → development → sandbox → main."
+          exit 1
