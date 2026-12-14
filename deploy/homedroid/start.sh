@@ -11,9 +11,10 @@ mkdir -p "$DATA/keys" /run/mysqld
 pids=""
 trap 'kill $pids 2>/dev/null' EXIT INT TERM
 
-# Database (kept in $DATA, outside the deployment folder, so redeploys keep it)
+# Database (kept in $DATA, outside the deployment folder, so redeploys keep it).
+# Alpine's my.cnf sets skip-networking; the API connects over TCP, so turn it back on.
 [ -d "$DATA/mysql/mysql" ] || mariadb-install-db --user=root --datadir="$DATA/mysql" --skip-test-db >/dev/null
-mariadbd --user=root --datadir="$DATA/mysql" --bind-address=127.0.0.1 --port=3306 \
+mariadbd --user=root --datadir="$DATA/mysql" --skip-networking=0 --bind-address=127.0.0.1 --port=3306 \
   --socket=/run/mysqld/mysqld.sock --innodb-use-native-aio=0 &
 pids="$pids $!"
 i=0; until mariadb-admin --socket=/run/mysqld/mysqld.sock ping >/dev/null 2>&1; do
