@@ -143,6 +143,10 @@ COMPOSA_TAG=development docker compose pull && docker compose up -d
 
 API settings for containers (environment variables): `ConnectionStrings__Default`, `Database__MigrateOnStartup`, `DataProtection__KeysPath` (set to `/keys` in the image), `ForwardedHeaders__Enabled` (only when the API is reachable solely through the proxy), `Cors__Origins__0`.
 
+### Without Docker (Alpine, e.g. a Homedroid phone)
+
+`deploy/homedroid/build.sh` installs .NET 10, MariaDB, nginx and Node with `apk`, then builds the API and the web app. `deploy/homedroid/start.sh` runs MariaDB and the API on localhost and nginx on `$PORT` (default 3000), with the same `nginx.conf` as the container. Set `MYSQL_PASSWORD` (letters and numbers only). Data is kept in `/var/lib/composa` (`COMPOSA_DATA`), outside the app folder, so redeploys keep it.
+
 ## CI/CD
 
 [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml) runs on every pull request and on pushes to `main`, `development` and `sandbox`:
