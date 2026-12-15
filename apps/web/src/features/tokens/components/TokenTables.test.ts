@@ -8,4 +8,5 @@ it("gives the colour picker a #rrggbb starting value", () => {
   expect(toPickerHex("rgb(255 128 0)")).toBe("#ff8000");
   expect(toPickerHex("")).toBe("#000000");
   expect(toPickerHex("not a colour")).toBe("#000000");
+  expect(toPickerHex("var(--brand)")).toBe("#000000");
 });

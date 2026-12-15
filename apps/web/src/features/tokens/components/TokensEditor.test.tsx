@@ -33,3 +33,15 @@ it("shows a field's error after the user leaves it", async () => {
   await user.tab();
   expect(screen.getByRole("alert")).toHaveTextContent("Name is required");
 });
+
+it("forgets touched fields when a row is removed, so the next row is not flagged early", async () => {
+  const user = userEvent.setup();
+  inRouter(<TokensEditor doc={emptyTokenDocument("t")} onSave={vi.fn()} />);
+  await user.click(screen.getByRole("button", { name: "Add token" }));
+  await user.click(screen.getByRole("button", { name: "Add token" }));
+  await user.click(screen.getAllByLabelText("Name of new token")[0]);
+  await user.tab();
+  expect(screen.getByRole("alert")).toHaveTextContent("Color token 1 – Name");
+  await user.click(screen.getAllByRole("button", { name: "Remove token" })[0]);
+  expect(screen.queryByRole("alert")).toBeNull();
+});
