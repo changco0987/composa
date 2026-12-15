@@ -21,13 +21,15 @@ public static partial class TokenDocumentValidator
         void Token(JsonObject t, string path, bool needsValue)
         {
             if (errors.Count >= 50) return;
-            if (t["name"] is not JsonValue nv || !nv.TryGetValue<string>(out var name) || !NameRx().IsMatch(name))
-                errors.Add($"{path}.name must match ^[a-z0-9][a-z0-9-]{{0,99}}$.");
-            else if (!names.Add(name)) errors.Add($"{path}.name \"{name}\" is used more than once.");
+            if (t["name"] is not JsonValue nv || !nv.TryGetValue<string>(out var name) || name.Length == 0)
+                errors.Add($"{path}: name is required.");
+            else if (!NameRx().IsMatch(name))
+                errors.Add($"{path}: name \"{name}\" must use lowercase letters, numbers and dashes, like space-4 (up to 100 characters).");
+            else if (!names.Add(name)) errors.Add($"{path}: name \"{name}\" is already used by another token. Names must be unique.");
             var value = t["value"];
             if (value is not null || needsValue)
-                if (value is not JsonValue vv || !vv.TryGetValue<string>(out var s) || s.Length > 500) errors.Add($"{path}.value must be a string of at most 500 characters.");
-            if (t["usage"] is { } u && (u is not JsonValue uv || !uv.TryGetValue<string>(out var us) || us.Length > 2000)) errors.Add($"{path}.usage must be a string of at most 2000 characters.");
+                if (value is not JsonValue vv || !vv.TryGetValue<string>(out var s) || s.Length > 500) errors.Add($"{path}: value must be text of at most 500 characters.");
+            if (t["usage"] is { } u && (u is not JsonValue uv || !uv.TryGetValue<string>(out var us) || us.Length > 2000)) errors.Add($"{path}: usage must be text of at most 2000 characters.");
         }
 
         JsonArray? Array(JsonNode? parent, string key, string path, bool required)
@@ -44,7 +46,7 @@ public static partial class TokenDocumentValidator
             if (node is not JsonObject) { errors.Add($"{section} must be an object."); return; }
             var arr = Array(node, "tokens", $"{section}.tokens", true);
             for (var i = 0; arr is not null && i < arr.Count; i++)
-                if (arr[i] is JsonObject t) Token(t, $"{section}.tokens[{i}]", true); else errors.Add($"{section}.tokens[{i}] must be an object.");
+                if (arr[i] is JsonObject t) Token(t, $"{char.ToUpperInvariant(section[0])}{section[1..]} token {i + 1}", true); else errors.Add($"{section}.tokens[{i}] must be an object.");
         }
 
         // Field shapes must match the Zod schema in packages/schemas, or the editor can't open what the server accepted.
@@ -87,7 +89,7 @@ public static partial class TokenDocumentValidator
                     {
                         if (styles[i] is not JsonObject st) { errors.Add($"type.groups[{g}].styles[{i}] must be an object."); continue; }
                         var sp = $"type.groups[{g}].styles[{i}]";
-                        Token(st, sp, false);
+                        Token(st, $"Typography group {g + 1}, style {i + 1}", false);
                         Optional(st, "fontSize", sp, n => IsString(n, 500), "a string of at most 500 characters");
                         foreach (var key in new[] { "lineHeight", "letterSpacing", "fontWeight" })
                             Optional(st, key, sp, n => IsString(n, 500) || IsNumber(n), "a string or a number");

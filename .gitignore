@@ -8,3 +8,4 @@ obj
 .playwright-mcp
 *.user
 .env
+.out/

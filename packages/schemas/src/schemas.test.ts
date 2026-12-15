@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { contrastRatio, diffSnapshots, parseColor, toTailwindTheme, tokensToCss, validateTokenDocument, type Snapshot, type TokenDocument } from "./index.ts";
+import { contrastRatio, describeIssuePath, diffSnapshots, parseColor, toTailwindTheme, tokensToCss, validateTokenDocument, type Snapshot, type TokenDocument } from "./index.ts";
 
 const fixture = JSON.parse(
   readFileSync(new URL("../../../apps/api/tests/Composa.Api.Tests/Fixtures/workify/tokens.json", import.meta.url), "utf8"),
@@ -26,10 +26,20 @@ describe("validateTokenDocument", () => {
   it("accepts the fixture", () => expect(validateTokenDocument(fixture)).toEqual([]));
   it("rejects duplicate names across categories", () => {
     const doc = { color: { tokens: [{ name: "a", value: "#fff" }] }, spacing: { tokens: [{ name: "a", value: "1px" }] } };
-    expect(validateTokenDocument(doc).some((i) => i.message.includes("Duplicate"))).toBe(true);
+    expect(validateTokenDocument(doc).some((i) => i.message.includes("already used"))).toBe(true);
   });
   it("rejects bad names", () => {
     expect(validateTokenDocument({ color: { tokens: [{ name: "Bad Name", value: "x" }] } })).not.toEqual([]);
+  });
+  it("reports an empty name once, as required", () => {
+    expect(validateTokenDocument({ spacing: { tokens: [{ name: "", value: "4px" }] } }))
+      .toEqual([{ path: "spacing.tokens.0.name", message: "Name is required" }]);
+  });
+  it("describes issue locations in plain words", () => {
+    const doc = { spacing: { tokens: [{ name: "Space X", value: "4px" }] }, type: { groups: [{ name: "Body", styles: [{ name: "" }] }] } };
+    expect(describeIssuePath("spacing.tokens.0.name", doc)).toBe('Spacing token 1 ("Space X") – Name');
+    expect(describeIssuePath("type.groups.0.styles.0.name", doc)).toBe('Typography group 1 ("Body"), style 1 – Name');
+    expect(describeIssuePath("name", doc)).toBe("name");
   });
   it("keeps unknown keys", () => {
     const r = validateTokenDocument({ extra: 1 });

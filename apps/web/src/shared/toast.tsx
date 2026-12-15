@@ -18,7 +18,7 @@ export function Toaster() {
   return (
     <Toast.Provider duration={8000}>
       {list.map((t) => (
-        <Toast.Root key={t.id} onOpenChange={(o) => !o && dismiss(t.id)} className="rounded-lg border border-neutral-300 bg-white p-3 shadow-lg flex items-center gap-3">
+        <Toast.Root key={t.id} onOpenChange={(o) => !o && dismiss(t.id)} className="rounded-lg border border-neutral-300 bg-surface p-3 shadow-lg flex items-center gap-3">
           <Toast.Title className="text-sm">{t.title}</Toast.Title>
           {t.action && (
             <Toast.Action altText={t.action.label} asChild>
