@@ -41,7 +41,7 @@ function ExportMenu({ id, name }: { id: string; name: string }) {
     <Menu.Root>
       <Menu.Trigger asChild><Button><Download size={14} />Export</Button></Menu.Trigger>
       <Menu.Portal>
-        <Menu.Content align="end" className="z-50 min-w-48 rounded-lg border border-neutral-200 bg-white p-1 shadow-lg">
+        <Menu.Content align="end" className="z-50 min-w-48 rounded-lg border border-neutral-200 bg-surface p-1 shadow-lg">
           <Menu.Item asChild className={item}><a href={api.draft.exportUrl(id)} download>Download zip</a></Menu.Item>
           <Menu.Item className={item} onSelect={async () => downloadText(`${name}-variables.css`, tokensToCss(await doc()))}>CSS variables</Menu.Item>
           <Menu.Item className={item} onSelect={async () => downloadText(`${name}-theme.css`, toTailwindTheme(await doc()))}>Tailwind theme</Menu.Item>

@@ -49,7 +49,7 @@ export function TypeEditor({ doc, readOnly, patch, check }: { doc: TokenDocument
           </div>
         )}
         {groups.map((g, gi) => (
-          <div key={gi} className="mb-4 rounded-lg border border-neutral-200 bg-white p-3">
+          <div key={gi} className="mb-4 rounded-lg border border-neutral-200 bg-surface p-3">
             <div className="mb-2 flex gap-2">
               <Input aria-label={`Group name ${gi + 1}`} value={g.name} readOnly={readOnly} {...checkProps(check, `type.groups.${gi}.name`)} onChange={(e) => patch((d) => { d.type!.groups![gi].name = e.target.value; })} />
               <Select aria-label={`Family of group ${g.name || gi + 1}`} className="w-40" value={g.family ?? ""} disabled={readOnly} onChange={(e) => patch((d) => { d.type!.groups![gi].family = e.target.value; })}>

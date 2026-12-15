@@ -7,7 +7,7 @@ const cx = (...c: (string | false | undefined)[]) => c.filter(Boolean).join(" ")
 type Variant = "primary" | "secondary" | "danger" | "ghost";
 const variants: Record<Variant, string> = {
   primary: "bg-accent text-white hover:bg-accent-hover",
-  secondary: "bg-white border border-neutral-300 hover:bg-neutral-100",
+  secondary: "bg-surface border border-neutral-300 hover:bg-neutral-100",
   danger: "bg-red-600 text-white hover:bg-red-700",
   ghost: "hover:bg-neutral-200",
 };
@@ -19,7 +19,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLBut
   ),
 );
 
-const field = "w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-sm aria-invalid:border-red-500";
+const field = "w-full rounded-lg border border-neutral-300 bg-surface px-2.5 py-1.5 text-sm aria-invalid:border-red-500";
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(({ className, ...p }, ref) => <input ref={ref} {...p} className={cx(field, className)} />);
 /** Password field with a show/hide button inside it. */
 export const PasswordInput = forwardRef<HTMLInputElement, Omit<InputHTMLAttributes<HTMLInputElement>, "type">>(({ className, ...p }, ref) => {
@@ -55,7 +55,7 @@ export function Badge({ children, tone = "neutral" }: { children: ReactNode; ton
 }
 
 export function Card({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cx("rounded-lg border border-neutral-200 bg-white p-4", className)}>{children}</div>;
+  return <div className={cx("rounded-lg border border-neutral-200 bg-surface p-4", className)}>{children}</div>;
 }
 
 export function Modal({ open, onOpenChange, title, description, children }: { open: boolean; onOpenChange: (o: boolean) => void; title: string; description?: string; children: ReactNode }) {
@@ -63,7 +63,7 @@ export function Modal({ open, onOpenChange, title, description, children }: { op
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 bg-black/40" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 w-[28rem] max-w-[92vw] -translate-x-1/2 -translate-y-1/2 rounded-lg bg-white p-5 shadow-xl max-h-[90vh] overflow-auto">
+        <Dialog.Content className="fixed left-1/2 top-1/2 w-[28rem] max-w-[92vw] -translate-x-1/2 -translate-y-1/2 rounded-lg bg-surface p-5 shadow-xl max-h-[90vh] overflow-auto">
           <Dialog.Title className="text-lg font-semibold">{title}</Dialog.Title>
           {description ? <Dialog.Description className="text-sm text-neutral-600 mt-1">{description}</Dialog.Description> : <Dialog.Description className="sr-only">{title}</Dialog.Description>}
           <div className="mt-4">{children}</div>

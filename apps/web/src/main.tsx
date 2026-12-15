@@ -4,8 +4,11 @@ import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router";
 import { router } from "./app/router.tsx";
 import { queryClient } from "./shared/queryClient.ts";
+import { applyTheme } from "./shared/theme.ts";
 import { Toaster } from "./shared/toast.tsx";
 import "./index.css";
+
+applyTheme();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
