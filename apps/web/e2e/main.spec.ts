@@ -61,17 +61,38 @@ test("import, edit, publish, share, read-only view", async ({ browser }) => {
   await expect(page.locator('iframe[title^="Preview of"]').first()).toBeVisible();
   await expect(page.getByRole("heading", { name: "Actions", exact: true })).toBeVisible();
 
-  // Edit a token and save
+  // A new empty token stays quiet until Save, then names the row in plain words
   await page.getByRole("link", { name: "Tokens", exact: true }).click();
+  await page.getByRole("button", { name: "Add token", exact: true }).click();
+  await expect(page.getByRole("alert", { name: "Validation errors" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("alert", { name: "Validation errors" })).toContainText("– Name: Name is required");
+  await page.getByRole("button", { name: "Remove token", exact: true }).click();
+  await expect(page.getByRole("alert", { name: "Validation errors" })).toHaveCount(0);
+
+  // Typography template adds styles
+  await page.getByRole("tab", { name: "Typography", exact: true }).click();
+  await page.getByLabel("Typography template", { exact: true }).selectOption("material3");
+  await page.getByRole("button", { name: "Add from template", exact: true }).click();
+  await expect(page.getByLabel("Name of style display-large", { exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: "Colors", exact: true }).click();
+
+  // Edit a token and save
   const value = page.getByLabel("Value of color-primary", { exact: true });
   await value.fill("#7b1114");
   await expect(page.getByText("Unsaved changes")).toBeVisible();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Unsaved changes")).toBeHidden();
 
-  // The code editor (bundled Monaco, web workers) loads under the CSP
+  // Dark mode: System → Light → Dark
+  await page.getByRole("button", { name: /^Theme: System/ }).click();
+  await page.getByRole("button", { name: /^Theme: Light/ }).click();
+  await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+
+  // The code editor (bundled Monaco, web workers) loads under the CSP, in its dark theme
   await page.getByRole("tab", { name: "Raw JSON", exact: true }).click();
-  await expect(page.locator(".monaco-editor").first()).toBeVisible();
+  await expect(page.locator(".monaco-editor.vs-dark").first()).toBeVisible();
+  await page.getByRole("button", { name: /^Theme: Dark/ }).click();
 
   // Publish v1
   await page.getByRole("button", { name: "Publish", exact: true }).click();
