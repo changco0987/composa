@@ -4,6 +4,8 @@ set -eu
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 DATA=${COMPOSA_DATA:-/var/lib/composa}
 PORT=${PORT:-3000}
+# Keep the tunnel token out of the environment of everything started below (API, MariaDB, nginx).
+TUNNEL=${CLOUDFLARE_TUNNEL_TOKEN:-}; unset CLOUDFLARE_TUNNEL_TOKEN
 : "${MYSQL_PASSWORD:?set MYSQL_PASSWORD in the environment variables}"
 case $MYSQL_PASSWORD in *[!A-Za-z0-9]*) echo "MYSQL_PASSWORD: use letters and numbers only" >&2; exit 1 ;; esac
 
@@ -48,6 +50,15 @@ http { include /etc/nginx/mime.types; access_log off; include $DATA/site.conf; }
 CONF
 nginx -c "$DATA/nginx.conf" -g 'daemon off;' &
 pids="$pids $!"
+
+# Public access through a Cloudflare Tunnel (its public hostname should point at http://localhost:$PORT).
+# The token goes in through the environment, not argv, so it doesn't show in the process list.
+if [ -n "$TUNNEL" ] && ! command -v cloudflared >/dev/null; then
+  echo "warning: CLOUDFLARE_TUNNEL_TOKEN is set but cloudflared is missing (redeploy to install it); running without the tunnel" >&2
+elif [ -n "$TUNNEL" ]; then
+  TUNNEL_TOKEN=$TUNNEL cloudflared tunnel --no-autoupdate run &
+  pids="$pids $!"
+fi
 
 echo "Composa is starting on port $PORT"
 # Exit (so Homedroid restarts the app) as soon as any of the three stops.
