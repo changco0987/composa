@@ -19,14 +19,16 @@ export const Button = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLBut
   ),
 );
 
-const field = "w-full rounded-lg border border-neutral-300 bg-surface px-2.5 py-1.5 text-sm aria-invalid:border-red-500";
-export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(({ className, ...p }, ref) => <input ref={ref} {...p} className={cx(field, className)} />);
+// Full width unless the caller sets a width: two width classes would conflict, and CSS order (not class order) picks the winner.
+const field = (className?: string) =>
+  cx("rounded-lg border border-neutral-300 bg-surface px-2.5 py-1.5 text-sm aria-invalid:border-red-500", !/(^|\s)(w-|flex-1)/.test(className ?? "") && "w-full", className);
+export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(({ className, ...p }, ref) => <input ref={ref} {...p} className={field(className)} />);
 /** Password field with a show/hide button inside it. */
 export const PasswordInput = forwardRef<HTMLInputElement, Omit<InputHTMLAttributes<HTMLInputElement>, "type">>(({ className, ...p }, ref) => {
   const [shown, setShown] = useState(false);
   return (
     <div className="relative">
-      <input ref={ref} {...p} type={shown ? "text" : "password"} className={cx(field, "pr-9", className)} />
+      <input ref={ref} {...p} type={shown ? "text" : "password"} className={field(cx("pr-9", className))} />
       <button type="button" aria-label={shown ? "Hide password" : "Show password"} aria-pressed={shown} onClick={() => setShown((s) => !s)}
         className="absolute inset-y-0 right-0 flex w-9 items-center justify-center rounded-r-lg text-neutral-500 hover:text-neutral-900">
         {shown ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -34,8 +36,8 @@ export const PasswordInput = forwardRef<HTMLInputElement, Omit<InputHTMLAttribut
     </div>
   );
 });
-export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(({ className, ...p }, ref) => <textarea ref={ref} {...p} className={cx(field, className)} />);
-export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(({ className, ...p }, ref) => <select ref={ref} {...p} className={cx(field, className)} />);
+export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(({ className, ...p }, ref) => <textarea ref={ref} {...p} className={field(className)} />);
+export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(({ className, ...p }, ref) => <select ref={ref} {...p} className={field(className)} />);
 
 /** Label + control + error. `children` receives the generated id and must put it on the control. */
 export function Field({ label, error, children }: { label: string; error?: string; children: (id: string) => ReactNode }) {
