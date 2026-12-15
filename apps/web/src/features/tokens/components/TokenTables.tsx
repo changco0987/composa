@@ -1,4 +1,4 @@
-import { contrastRatio, type Token, type TokenDocument } from "@composa/schemas";
+import { contrastRatio, parseColor, type Rgb, type Token, type TokenDocument } from "@composa/schemas";
 import { Plus, Trash2 } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 import { Badge, Button, Input } from "../../../shared/ui.tsx";
@@ -42,7 +42,21 @@ export function Tokens({ doc, cat, readOnly, patch, check, sample, extra }: {
 
 // Only real colours reach the app's own DOM: a value like url(https://…) would make every viewer's browser fetch it.
 const isColor = (v: string) => typeof CSS !== "undefined" && CSS.supports?.("color", v) === true && !/url\(/i.test(v);
-const HEX6 = /^#[0-9a-f]{6}$/i;
+const hex = (rgb: Rgb) => "#" + rgb.map((c) => c.toString(16).padStart(2, "0")).join("");
+let ctx: CanvasRenderingContext2D | null | undefined;
+/** Starting colour for the native picker (it only takes #rrggbb). Other CSS colours are rendered to one pixel and read back; alpha is dropped. */
+export function toPickerHex(value: string): string {
+  const rgb = parseColor(value);
+  if (rgb) return hex(rgb);
+  if (!isColor(value)) return "#000000";
+  ctx ??= Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true });
+  if (!ctx) return "#000000";
+  ctx.clearRect(0, 0, 1, 1);
+  ctx.fillStyle = value;
+  ctx.fillRect(0, 0, 1, 1);
+  const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+  return hex([r, g, b]);
+}
 type TableProps = { doc: TokenDocument; readOnly: boolean; patch: Patch; check?: Check };
 export function ColorTable({ doc, readOnly, patch, check }: TableProps) {
   const bg = doc.color?.tokens.find((t) => t.name === "color-canvas")?.value ?? "#ffffff";
@@ -51,8 +65,8 @@ export function ColorTable({ doc, readOnly, patch, check }: TableProps) {
       sample={(t, i) => (
         <div className="flex items-center gap-1">
           <span aria-hidden className="inline-block h-6 w-6 rounded border border-neutral-300" style={{ background: isColor(t.value) ? t.value : undefined }} />
-          {!readOnly && HEX6.test(t.value) && (
-            <input type="color" aria-label={`Pick colour for ${t.name || "new token"}`} value={t.value}
+          {!readOnly && (
+            <input type="color" aria-label={`Pick colour for ${t.name || "new token"}`} value={toPickerHex(t.value)}
               onChange={(e) => patch((d) => { d.color!.tokens[i].value = e.target.value; })} className="h-6 w-6 cursor-pointer" />
           )}
         </div>
