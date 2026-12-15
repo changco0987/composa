@@ -145,7 +145,7 @@ API settings for containers (environment variables): `ConnectionStrings__Default
 
 ### Without Docker (Alpine, e.g. a Homedroid phone)
 
-`deploy/homedroid/build.sh` installs .NET 10, MariaDB, nginx and Node with `apk`, then builds the API and the web app. `deploy/homedroid/start.sh` runs MariaDB and the API on localhost and nginx on `$PORT` (default 3000), with the same `nginx.conf` as the container. Set `MYSQL_PASSWORD` (letters and numbers only). Data is kept in `/var/lib/composa` (`COMPOSA_DATA`), outside the app folder, so redeploys keep it.
+`deploy/homedroid/build.sh` installs .NET 10, MariaDB, nginx and Node with `apk`, then builds the API and the web app. `deploy/homedroid/start.sh` runs MariaDB and the API on localhost and nginx on `$PORT` (default 3000), with the same `nginx.conf` as the container. Set `MYSQL_PASSWORD` (letters and numbers only). Data is kept in `/var/lib/composa` (`COMPOSA_DATA`), outside the app folder, so redeploys keep it. Set `CLOUDFLARE_TUNNEL_TOKEN` to also run a Cloudflare Tunnel (public hostname → `http://localhost:$PORT`); it starts and restarts with the app.
 
 ## CI/CD
 
