@@ -5,11 +5,14 @@ import { Badge, Button, Input } from "../../../shared/ui.tsx";
 
 type Cat = "color" | "spacing" | "radius" | "shadow";
 export type Patch = (fn: (d: TokenDocument) => void) => void;
+/** Which fields currently show an error, and how a field reports that the user has left it. */
+export interface Check { invalid: (path: string) => boolean; touch: (path: string) => void }
+export const checkProps = (c: Check | undefined, path: string) => ({ "aria-invalid": c?.invalid(path) || undefined, onBlur: () => c?.touch(path) });
 
 const th = "px-2 py-1 text-left text-xs font-medium text-neutral-500";
 
-export function Tokens({ doc, cat, readOnly, patch, sample, extra }: {
-  doc: TokenDocument; cat: Cat; readOnly: boolean; patch: Patch;
+export function Tokens({ doc, cat, readOnly, patch, check, sample, extra }: {
+  doc: TokenDocument; cat: Cat; readOnly: boolean; patch: Patch; check?: Check;
   sample: (t: Token, i: number) => ReactNode; extra?: (t: Token) => ReactNode;
 }) {
   const tokens = doc[cat]?.tokens ?? [];
@@ -22,9 +25,9 @@ export function Tokens({ doc, cat, readOnly, patch, sample, extra }: {
           {tokens.map((t, i) => (
             <tr key={i} className="border-t border-neutral-200 align-top">
               <td className="px-2 py-1">{sample(t, i)}</td>
-              <td className="px-2 py-1"><Input aria-label={`Name of ${t.name || "new token"}`} value={t.name} readOnly={readOnly} onChange={(e) => edit(i, { name: e.target.value })} /></td>
-              <td className="px-2 py-1"><Input aria-label={`Value of ${t.name || "new token"}`} value={t.value} readOnly={readOnly} onChange={(e) => edit(i, { value: e.target.value })} /></td>
-              <td className="px-2 py-1"><Input aria-label={`Usage of ${t.name || "new token"}`} value={t.usage ?? ""} readOnly={readOnly} onChange={(e) => edit(i, { usage: e.target.value })} /></td>
+              <td className="px-2 py-1"><Input aria-label={`Name of ${t.name || "new token"}`} value={t.name} readOnly={readOnly} {...checkProps(check, `${cat}.tokens.${i}.name`)} onChange={(e) => edit(i, { name: e.target.value })} /></td>
+              <td className="px-2 py-1"><Input aria-label={`Value of ${t.name || "new token"}`} value={t.value} readOnly={readOnly} {...checkProps(check, `${cat}.tokens.${i}.value`)} onChange={(e) => edit(i, { value: e.target.value })} /></td>
+              <td className="px-2 py-1"><Input aria-label={`Usage of ${t.name || "new token"}`} value={t.usage ?? ""} readOnly={readOnly} {...checkProps(check, `${cat}.tokens.${i}.usage`)} onChange={(e) => edit(i, { usage: e.target.value })} /></td>
               {extra && <td className="px-2 py-1">{extra(t)}</td>}
               <td className="px-2 py-1">{!readOnly && <Button variant="ghost" aria-label={`Remove ${t.name || "token"}`} onClick={() => patch((d) => { d[cat]!.tokens.splice(i, 1); })}><Trash2 size={14} /></Button>}</td>
             </tr>
@@ -40,10 +43,11 @@ export function Tokens({ doc, cat, readOnly, patch, sample, extra }: {
 // Only real colours reach the app's own DOM: a value like url(https://…) would make every viewer's browser fetch it.
 const isColor = (v: string) => typeof CSS !== "undefined" && CSS.supports?.("color", v) === true && !/url\(/i.test(v);
 const HEX6 = /^#[0-9a-f]{6}$/i;
-export function ColorTable({ doc, readOnly, patch }: { doc: TokenDocument; readOnly: boolean; patch: Patch }) {
+type TableProps = { doc: TokenDocument; readOnly: boolean; patch: Patch; check?: Check };
+export function ColorTable({ doc, readOnly, patch, check }: TableProps) {
   const bg = doc.color?.tokens.find((t) => t.name === "color-canvas")?.value ?? "#ffffff";
   return (
-    <Tokens doc={doc} cat="color" readOnly={readOnly} patch={patch}
+    <Tokens doc={doc} cat="color" readOnly={readOnly} patch={patch} check={check}
       sample={(t, i) => (
         <div className="flex items-center gap-1">
           <span aria-hidden className="inline-block h-6 w-6 rounded border border-neutral-300" style={{ background: isColor(t.value) ? t.value : undefined }} />
@@ -62,9 +66,9 @@ export function ColorTable({ doc, readOnly, patch }: { doc: TokenDocument; readO
 }
 
 const box = (extra: CSSProperties): CSSProperties => ({ width: 48, height: 32, background: "#e5e5e5", ...extra });
-export const SpacingTable = (p: { doc: TokenDocument; readOnly: boolean; patch: Patch }) =>
+export const SpacingTable = (p: TableProps) =>
   <Tokens {...p} cat="spacing" sample={(t) => <div aria-hidden style={{ width: t.value, maxWidth: 160, height: 12, background: "#6366f1" }} />} />;
-export const RadiusTable = (p: { doc: TokenDocument; readOnly: boolean; patch: Patch }) =>
+export const RadiusTable = (p: TableProps) =>
   <Tokens {...p} cat="radius" sample={(t) => <div aria-hidden style={box({ borderRadius: t.value, border: "1px solid #737373" })} />} />;
-export const ShadowTable = (p: { doc: TokenDocument; readOnly: boolean; patch: Patch }) =>
+export const ShadowTable = (p: TableProps) =>
   <Tokens {...p} cat="shadow" sample={(t) => <div aria-hidden style={box({ background: "#fff", boxShadow: t.value })} />} />;

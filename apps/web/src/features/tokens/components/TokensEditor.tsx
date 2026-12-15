@@ -1,10 +1,10 @@
-import { validateTokenDocument, type TokenDocument, type ValidationIssue } from "@composa/schemas";
+import { describeIssuePath, validateTokenDocument, type TokenDocument, type ValidationIssue } from "@composa/schemas";
 import * as Tabs from "@radix-ui/react-tabs";
 import { useMemo, useState } from "react";
 import { CodeEditor } from "../../../shared/CodeEditor.tsx";
 import { Badge, Button } from "../../../shared/ui.tsx";
 import { useUnsavedGuard } from "../../../shared/useUnsavedGuard.ts";
-import { ColorTable, RadiusTable, ShadowTable, SpacingTable, type Patch } from "./TokenTables.tsx";
+import { ColorTable, RadiusTable, ShadowTable, SpacingTable, type Check, type Patch } from "./TokenTables.tsx";
 import { TypeEditor } from "./TypeEditor.tsx";
 
 const tab = "px-3 py-1.5 text-sm border-b-2 border-transparent data-[state=active]:border-accent data-[state=active]:font-semibold disabled:opacity-40";
@@ -17,6 +17,14 @@ export function TokensEditor({ doc, readOnly = false, onSave, saving }: { doc: T
   const [rawIssues, setRawIssues] = useState<ValidationIssue[]>([]);
   const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(doc), [draft, doc]);
   const issues = useMemo(() => validateTokenDocument(draft), [draft]);
+  // A field's error shows once the user has left it, or for every field after a Save attempt; new empty rows stay quiet.
+  const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
+  const [showAll, setShowAll] = useState(false);
+  const visible = showAll ? issues : issues.filter((i) => touched.has(i.path));
+  const check: Check = {
+    invalid: (p) => visible.some((i) => i.path === p),
+    touch: (p) => setTouched((t) => (t.has(p) ? t : new Set(t).add(p))),
+  };
   useUnsavedGuard(dirty && !readOnly);
 
   const patch: Patch = (fn) => setDraft((d) => { const c = structuredClone(d); fn(c); return c; });
@@ -36,18 +44,19 @@ export function TokensEditor({ doc, readOnly = false, onSave, saving }: { doc: T
     if (v === "raw") { setRaw(JSON.stringify(draft, null, 2)); setRawIssues([]); }
     setTabValue(v);
   };
-  const shown = tabValue === "raw" ? rawIssues : issues;
+  const shown = tabValue === "raw" ? rawIssues : visible;
+  const save = () => (issues.length > 0 ? setShowAll(true) : onSave?.(draft));
   const rawBroken = rawIssues.length > 0;
 
   return (
     <div>
       <div className="mb-3 flex items-center gap-3">
-        {!readOnly && <Button variant="primary" disabled={!dirty || issues.length > 0 || (tabValue === "raw" && rawBroken) || saving} onClick={() => onSave?.(draft)}>Save</Button>}
+        {!readOnly && <Button variant="primary" disabled={!dirty || (tabValue === "raw" && rawBroken) || saving} onClick={save}>Save</Button>}
         {dirty && !readOnly && <Badge tone="amber">Unsaved changes</Badge>}
       </div>
       {shown.length > 0 && (
         <ul role="alert" aria-label="Validation errors" className="mb-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-          {shown.map((i, n) => <li key={n}>{i.path ? `${i.path}: ` : ""}{i.message}</li>)}
+          {shown.map((i, n) => <li key={n}>{i.path && <strong className="font-semibold">{describeIssuePath(i.path, tabValue === "raw" ? undefined : draft)}: </strong>}{i.message}</li>)}
         </ul>
       )}
       <Tabs.Root value={tabValue} onValueChange={changeTab}>
@@ -59,11 +68,11 @@ export function TokensEditor({ doc, readOnly = false, onSave, saving }: { doc: T
           <Tabs.Trigger className={tab} value="shadow" disabled={rawBroken && tabValue === "raw"}>Shadow</Tabs.Trigger>
           {!readOnly && <Tabs.Trigger className={tab} value="raw">Raw JSON</Tabs.Trigger>}
         </Tabs.List>
-        <Tabs.Content value="color"><ColorTable doc={draft} readOnly={readOnly} patch={patch} /></Tabs.Content>
-        <Tabs.Content value="type"><TypeEditor doc={draft} readOnly={readOnly} patch={patch} /></Tabs.Content>
-        <Tabs.Content value="spacing"><SpacingTable doc={draft} readOnly={readOnly} patch={patch} /></Tabs.Content>
-        <Tabs.Content value="radius"><RadiusTable doc={draft} readOnly={readOnly} patch={patch} /></Tabs.Content>
-        <Tabs.Content value="shadow"><ShadowTable doc={draft} readOnly={readOnly} patch={patch} /></Tabs.Content>
+        <Tabs.Content value="color"><ColorTable doc={draft} readOnly={readOnly} patch={patch} check={check} /></Tabs.Content>
+        <Tabs.Content value="type"><TypeEditor doc={draft} readOnly={readOnly} patch={patch} check={check} /></Tabs.Content>
+        <Tabs.Content value="spacing"><SpacingTable doc={draft} readOnly={readOnly} patch={patch} check={check} /></Tabs.Content>
+        <Tabs.Content value="radius"><RadiusTable doc={draft} readOnly={readOnly} patch={patch} check={check} /></Tabs.Content>
+        <Tabs.Content value="shadow"><ShadowTable doc={draft} readOnly={readOnly} patch={patch} check={check} /></Tabs.Content>
         <Tabs.Content value="raw"><CodeEditor label="Raw token JSON" language="json" value={raw} onChange={onRaw} height={520} /></Tabs.Content>
       </Tabs.Root>
     </div>

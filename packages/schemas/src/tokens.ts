@@ -3,17 +3,20 @@ import { z } from "zod";
 export const TOKEN_NAME_RE = /^[a-z0-9][a-z0-9-]{0,99}$/;
 export const MAX_DOC_BYTES = 512 * 1024;
 
-const name = z.string().regex(TOKEN_NAME_RE, "Name must be lowercase letters, digits and dashes (max 100)");
-const token = z.looseObject({ name, value: z.string().max(500), usage: z.string().max(2000).optional() });
+const name = z.string()
+  .min(1, { error: "Name is required", abort: true })
+  .regex(TOKEN_NAME_RE, "Use lowercase letters, numbers and dashes, like space-4 (up to 100 characters)");
+const text = (max: number) => z.string().max(max, `Must be at most ${max} characters`);
+const token = z.looseObject({ name, value: text(500), usage: text(2000).optional() });
 const tokenGroup = z.looseObject({ tokens: z.array(token) });
 
 const typeStyle = z.looseObject({
   name,
-  fontSize: z.string().max(500).optional(),
+  fontSize: text(500).optional(),
   lineHeight: z.union([z.string(), z.number()]).optional(),
   letterSpacing: z.union([z.string(), z.number()]).optional(),
   fontWeight: z.union([z.string(), z.number()]).optional(),
-  usage: z.string().max(2000).optional(),
+  usage: text(2000).optional(),
 });
 
 export const TokenDocumentSchema = z
@@ -36,7 +39,7 @@ export const TokenDocumentSchema = z
   .superRefine((doc, ctx) => {
     const seen = new Set<string>();
     const check = (n: string, path: (string | number)[]) => {
-      if (seen.has(n)) ctx.addIssue({ code: "custom", path, message: `Duplicate token name "${n}"` });
+      if (seen.has(n)) ctx.addIssue({ code: "custom", path, message: `"${n}" is already used by another token. Names must be unique` });
       seen.add(n);
     };
     for (const cat of ["color", "spacing", "radius", "shadow"] as const)
@@ -56,6 +59,34 @@ export function validateTokenDocument(value: unknown): ValidationIssue[] {
   if (JSON.stringify(value).length > MAX_DOC_BYTES) return [{ path: "", message: "Document exceeds 512 KB" }];
   const r = TokenDocumentSchema.safeParse(value);
   return r.success ? [] : r.error.issues.map((i) => ({ path: i.path.join("."), message: i.message }));
+}
+
+const SECTION: Record<string, string> = { color: "Color", spacing: "Spacing", radius: "Radius", shadow: "Shadow" };
+const FIELD: Record<string, string> = {
+  name: "Name", value: "Value", usage: "Usage", family: "Font family",
+  fontSize: "Font size", lineHeight: "Line height", letterSpacing: "Letter spacing", fontWeight: "Font weight",
+};
+
+/** Plain-language location of an issue, e.g. "spacing.tokens.0.name" → `Spacing token 1 ("space-x") – Name`. */
+export function describeIssuePath(path: string, doc: unknown): string {
+  const p = path.split(".");
+  const d = doc as TokenDocument;
+  const named = (label: string, n: unknown) => (typeof n === "string" && n ? `${label} ("${n}")` : label);
+  const field = (f?: string) => (f ? ` – ${FIELD[f] ?? f}` : "");
+  if (SECTION[p[0]] && p[1] === "tokens" && p[2] !== undefined) {
+    const i = Number(p[2]);
+    return named(`${SECTION[p[0]]} token ${i + 1}`, d?.[p[0] as "color"]?.tokens?.[i]?.name) + field(p[3]);
+  }
+  if (p[0] === "type" && p[1] === "groups" && p[2] !== undefined) {
+    const g = Number(p[2]);
+    const group = named(`Typography group ${g + 1}`, d?.type?.groups?.[g]?.name);
+    if (p[3] === "styles" && p[4] !== undefined) {
+      const s = Number(p[4]);
+      return `${group}, ${named(`style ${s + 1}`, d?.type?.groups?.[g]?.styles?.[s]?.name)}${field(p[5])}`;
+    }
+    return group + field(p[3]);
+  }
+  return path;
 }
 
 export function emptyTokenDocument(name: string): TokenDocument {
