@@ -4,6 +4,9 @@
   --color-accent: #4f46e5;
   --color-accent-hover: #4338ca;
   --color-surface: #ffffff;
+  /* Fixed in both themes: white text needs a dark red, and the mirrored red-600 would be light. */
+  --color-danger: #dc2626;
+  --color-danger-hover: #b91c1c;
 }
 
 /* Dark mode: the palettes the app uses are mirrored (50↔950, 100↔900, …), so no component needs dark: classes.

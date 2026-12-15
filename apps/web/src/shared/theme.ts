@@ -5,8 +5,15 @@ const KEY = "composa.theme";
 const media = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)") : null;
 const listeners = new Set<() => void>();
 
+// Storage can throw (blocked site data); the theme must never stop the app from rendering.
+const store = {
+  get: () => { try { return localStorage.getItem(KEY); } catch { return null; } },
+  set: (v: string | null) => { try { if (v === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, v); } catch { /* not persisted */ } },
+};
+let memory: ThemePref | null = null; // keeps the choice for this tab when storage is unavailable
+
 export function getThemePref(): ThemePref {
-  const v = localStorage.getItem(KEY);
+  const v = store.get() ?? memory;
   return v === "light" || v === "dark" ? v : "system";
 }
 const isDark = () => { const p = getThemePref(); return p === "dark" || (p === "system" && !!media?.matches); };
@@ -19,7 +26,8 @@ export function applyTheme() {
 media?.addEventListener("change", applyTheme);
 
 export function setThemePref(p: ThemePref) {
-  if (p === "system") localStorage.removeItem(KEY); else localStorage.setItem(KEY, p);
+  memory = p;
+  store.set(p === "system" ? null : p);
   applyTheme();
 }
 

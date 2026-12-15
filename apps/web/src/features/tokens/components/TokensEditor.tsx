@@ -20,6 +20,11 @@ export function TokensEditor({ doc, readOnly = false, onSave, saving }: { doc: T
   // A field's error shows once the user has left it, or for every field after a Save attempt; new empty rows stay quiet.
   const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
   const [showAll, setShowAll] = useState(false);
+  // Touched fields are tracked by row position, so forget them when rows are added or removed.
+  const shape = [draft.color, draft.spacing, draft.radius, draft.shadow].map((g) => g?.tokens.length).join() + "|" + (draft.type?.groups ?? []).map((g) => g.styles.length).join();
+  const [lastShape, setLastShape] = useState(shape);
+  if (shape !== lastShape) { setLastShape(shape); setTouched(new Set()); }
+  if (showAll && issues.length === 0) setShowAll(false);
   const visible = showAll ? issues : issues.filter((i) => touched.has(i.path));
   const check: Check = {
     invalid: (p) => visible.some((i) => i.path === p),
@@ -44,7 +49,8 @@ export function TokensEditor({ doc, readOnly = false, onSave, saving }: { doc: T
     if (v === "raw") { setRaw(JSON.stringify(draft, null, 2)); setRawIssues([]); }
     setTabValue(v);
   };
-  const shown = tabValue === "raw" ? rawIssues : visible;
+  // On the Raw tab, its own parse errors come first; after a Save attempt the form's errors show there too.
+  const shown = tabValue === "raw" ? (rawIssues.length > 0 ? rawIssues : visible) : visible;
   const save = () => (issues.length > 0 ? setShowAll(true) : onSave?.(draft));
   const rawBroken = rawIssues.length > 0;
 

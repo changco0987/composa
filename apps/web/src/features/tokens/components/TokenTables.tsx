@@ -48,10 +48,11 @@ let ctx: CanvasRenderingContext2D | null | undefined;
 export function toPickerHex(value: string): string {
   const rgb = parseColor(value);
   if (rgb) return hex(rgb);
-  if (!isColor(value)) return "#000000";
+  if (!isColor(value) || /var\(/i.test(value)) return "#000000"; // var() passes CSS.supports but a canvas ignores it
   ctx ??= Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true });
   if (!ctx) return "#000000";
   ctx.clearRect(0, 0, 1, 1);
+  ctx.fillStyle = "#000"; // an unaccepted value would otherwise keep the previous row's colour
   ctx.fillStyle = value;
   ctx.fillRect(0, 0, 1, 1);
   const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
