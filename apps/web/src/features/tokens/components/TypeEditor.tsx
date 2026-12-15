@@ -1,6 +1,9 @@
 import type { TokenDocument } from "@composa/schemas";
 import { Plus, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { toast } from "../../../shared/toast.tsx";
 import { Button, Input, Select } from "../../../shared/ui.tsx";
+import { applyTypeTemplate, TYPE_TEMPLATES } from "../typeTemplates.ts";
 import { checkProps, type Check, type Patch } from "./TokenTables.tsx";
 
 const num = (v: string): string | number => (v.trim() !== "" && !isNaN(Number(v)) ? Number(v) : v);
@@ -8,6 +11,14 @@ const num = (v: string): string | number => (v.trim() !== "" && !isNaN(Number(v)
 export function TypeEditor({ doc, readOnly, patch, check }: { doc: TokenDocument; readOnly: boolean; patch: Patch; check?: Check }) {
   const families = doc.type?.families ?? {};
   const groups = doc.type?.groups ?? [];
+  const [tpl, setTpl] = useState(TYPE_TEMPLATES[0].id);
+  const addTemplate = () => {
+    const t = TYPE_TEMPLATES.find((x) => x.id === tpl)!;
+    const r = applyTypeTemplate(structuredClone(doc), t);
+    if (r.added === 0) return toast(`Every style in "${t.label}" already exists`);
+    patch((d) => { applyTypeTemplate(d, t); });
+    toast(`Added ${r.added} styles from "${t.label}"${r.skipped ? `; skipped ${r.skipped} whose names are already used` : ""}`);
+  };
   const ensure = (d: TokenDocument) => (d.type ??= { fonts: [], families: {}, groups: [] });
   const renameFamily = (oldKey: string, newKey: string) => patch((d) => {
     const fam = ensure(d).families ??= {};
@@ -29,6 +40,14 @@ export function TypeEditor({ doc, readOnly, patch, check }: { doc: TokenDocument
       </section>
       <section aria-label="Type styles">
         <h3 className="mb-2 font-semibold">Styles</h3>
+        {!readOnly && (
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <Select aria-label="Typography template" className="w-64" value={tpl} onChange={(e) => setTpl(e.target.value)}>
+              {TYPE_TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+            </Select>
+            <Button onClick={addTemplate}><Plus size={14} />Add from template</Button>
+          </div>
+        )}
         {groups.map((g, gi) => (
           <div key={gi} className="mb-4 rounded-lg border border-neutral-200 bg-white p-3">
             <div className="mb-2 flex gap-2">
