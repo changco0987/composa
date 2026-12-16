@@ -1,4 +1,5 @@
 import { Navigate, createBrowserRouter } from "react-router";
+import { ApiKeysPage } from "../features/account/index.ts";
 import { AssetsPage } from "../features/assets/index.ts";
 import { LoginPage, RegisterPage, RequireAuth } from "../features/auth/index.ts";
 import { ComponentPage, ComponentsPage, StylesPage } from "../features/components/index.ts";
@@ -20,6 +21,7 @@ export const router = createBrowserRouter([
       element: <AppShell />,
       children: [
         { path: "/", element: <HomePage /> },
+        { path: "/account/api-keys", element: <ApiKeysPage /> },
         {
           path: "/ds/:id",
           element: <DsGate />,

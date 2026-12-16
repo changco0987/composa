@@ -118,3 +118,46 @@ test("import, edit, publish, share, read-only view", async ({ browser }) => {
   await expect(pageB.getByLabel("Value of color-primary", { exact: true })).toHaveAttribute("readonly", "");
   expect(errors).toEqual([]);
 });
+
+test("API keys: create, connect over MCP, rotate, revoke", async ({ page }) => {
+  const errors: string[] = [];
+  watchErrors(page, errors);
+  const stamp = Date.now();
+  await register(page, `Agent owner ${stamp}`, `k-${stamp}@example.com`);
+
+  await page.getByRole("link", { name: "API keys", exact: true }).click();
+  await page.getByLabel("Key name", { exact: true }).fill("Claude Code");
+  await page.getByRole("button", { name: "Create key", exact: true }).click();
+  const token = await page.getByLabel("API key", { exact: true }).inputValue();
+  expect(token).toMatch(/^cmp_[0-9A-Za-z]{49}$/);
+  await expect(page.getByLabel("Claude Code command", { exact: true })).toHaveValue(new RegExp(`/mcp --header "Authorization: Bearer ${token}"$`));
+  await page.getByRole("button", { name: "I've saved it", exact: true }).click();
+  await expect(page.getByText(`cmp_…${token.slice(-4)}`)).toBeVisible();
+
+  // An MCP client with the key sees Composa's tools (through the same /mcp proxy the app uses).
+  const mcp = (t: string) => page.request.post("/mcp", {
+    headers: { Authorization: `Bearer ${t}`, Accept: "application/json, text/event-stream", "Content-Type": "application/json" },
+    data: { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} },
+  });
+  const listed = await mcp(token);
+  expect(listed.status()).toBe(200);
+  expect(await listed.text()).toContain("list_design_systems");
+
+  // Rotate with no grace period: a new key is shown and the old one stops working.
+  await page.getByRole("button", { name: "Rotate Claude Code", exact: true }).first().click();
+  await page.getByLabel("Old key stops working", { exact: true }).selectOption("0");
+  await page.getByRole("button", { name: "Rotate key", exact: true }).click();
+  const rotated = await page.getByLabel("API key", { exact: true }).inputValue();
+  expect(rotated).not.toBe(token);
+  expect((await mcp(token)).status()).toBe(401);
+  expect((await mcp(rotated)).status()).toBe(200);
+  await page.getByRole("button", { name: "I've saved it", exact: true }).click();
+
+  // Revoke the new key.
+  const row = page.getByRole("row").filter({ hasText: `cmp_…${rotated.slice(-4)}` });
+  await row.getByRole("button", { name: "Revoke Claude Code", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Revoke key", exact: true }).click();
+  await expect(page.getByText(`cmp_…${rotated.slice(-4)}`)).toHaveCount(0);
+  expect((await mcp(rotated)).status()).toBe(401);
+  expect(errors).toEqual([]);
+});
