@@ -8,7 +8,7 @@ namespace Composa.Api.Tests;
 
 public partial class ArchitectureTests
 {
-    private static readonly string[] Modules = ["Identity", "DesignSystems", "Tokens", "Components", "Docs", "Assets", "Releases"];
+    private static readonly string[] Modules = ["Identity", "DesignSystems", "Tokens", "Components", "Docs", "Assets", "Releases", "Mcp"];
     private static readonly System.Reflection.Assembly Api = typeof(AppDbContext).Assembly;
 
     [GeneratedRegex(@"Composa\.Api\.Modules\.(?<m>\w+)\.(?<s>\w+)")] private static partial Regex ModuleRef();

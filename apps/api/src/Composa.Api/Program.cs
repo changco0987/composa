@@ -6,9 +6,11 @@ using Composa.Api.Modules.Components;
 using Composa.Api.Modules.DesignSystems;
 using Composa.Api.Modules.Docs;
 using Composa.Api.Modules.Identity;
+using Composa.Api.Modules.Mcp;
 using Composa.Api.Modules.Releases;
 using Composa.Api.Modules.Tokens;
 using Composa.Api.Shared;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
@@ -40,7 +42,11 @@ services.AddOpenApi(o => o.AddDocumentTransformer((doc, _, _) =>
     return Task.CompletedTask;
 }));
 
-services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(o =>
+// Browsers sign in with the cookie; AI clients and scripts send "Authorization: Bearer cmp_…" (personal API keys).
+services.AddAuthentication("composa").AddPolicyScheme("composa", "Cookie or API key", o =>
+    o.ForwardDefaultSelector = ctx => ApiKeyAuthenticationHandler.HasBearer(ctx.Request) ? ApiKeyAuthenticationHandler.SchemeName : CookieAuthenticationDefaults.AuthenticationScheme)
+.AddScheme<AuthenticationSchemeOptions, ApiKeyAuthenticationHandler>(ApiKeyAuthenticationHandler.SchemeName, null)
+.AddCookie(o =>
 {
     o.Cookie.Name = "composa.auth";
     o.Cookie.HttpOnly = true;
@@ -63,6 +69,15 @@ services.AddRateLimiter(o =>
             PermitLimit = http.RequestServices.GetRequiredService<IConfiguration>().GetValue("RateLimit:AuthPerMinute", 10),
             Window = TimeSpan.FromMinutes(1),
         }));
+    // API-key traffic per client IP: caps key guessing and runaway agents. The MCP tools' own calls to /api are exempt.
+    o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(http =>
+        !ApiKeyAuthenticationHandler.HasBearer(http.Request) || SelfApi.IsInternal(http.Request)
+            ? RateLimitPartition.GetNoLimiter("none")
+            : RateLimitPartition.GetFixedWindowLimiter(http.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = http.RequestServices.GetRequiredService<IConfiguration>().GetValue("RateLimit:ApiKeyPerMinute", 600),
+                Window = TimeSpan.FromMinutes(1),
+            }));
 });
 
 var corsOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
@@ -87,7 +102,7 @@ if (behindProxy)
 // JSON endpoints stay small; import and asset upload raise their own limit with RequestSizeLimit metadata.
 builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 2 * 1024 * 1024);
 
-services.AddIdentityModule().AddDesignSystemsModule().AddTokensModule().AddComponentsModule().AddDocsModule().AddAssetsModule().AddReleasesModule();
+services.AddIdentityModule().AddDesignSystemsModule().AddTokensModule().AddComponentsModule().AddDocsModule().AddAssetsModule().AddReleasesModule().AddMcpModule();
 
 var app = builder.Build();
 
@@ -117,6 +132,7 @@ app.Use(async (ctx, next) =>
 if (app.Environment.IsDevelopment()) app.UseSwaggerUI(o => o.SwaggerEndpoint("/openapi/v1.json", "Composa API v1")); // before auth: it is middleware, not an endpoint
 app.UseRateLimiter();
 app.UseAuthentication();
+app.UseApiKeyScopes();
 app.UseAuthorization();
 
 if (app.Environment.IsDevelopment())
@@ -134,6 +150,7 @@ api.MapComponentsEndpoints();
 api.MapDocsEndpoints();
 api.MapAssetsEndpoints();
 api.MapReleasesEndpoints();
+app.MapMcpEndpoints();
 
 app.Run();
 

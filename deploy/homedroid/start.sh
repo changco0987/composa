@@ -46,7 +46,8 @@ worker_processes 1;
 pid $DATA/nginx.pid;
 error_log stderr;
 events {}
-http { include /etc/nginx/mime.types; access_log off; include $DATA/site.conf; }
+# cloudflared reaches nginx from 127.0.0.1: take the client IP from Cloudflare, or every visitor shares one rate-limit bucket.
+http { include /etc/nginx/mime.types; access_log off; set_real_ip_from 127.0.0.1; real_ip_header CF-Connecting-IP; include $DATA/site.conf; }
 CONF
 nginx -c "$DATA/nginx.conf" -g 'daemon off;' &
 pids="$pids $!"
