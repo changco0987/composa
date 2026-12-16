@@ -13,11 +13,11 @@ export function StatusBadges({ ds }: { ds: DesignSystemSummary }) {
 
 export function DesignSystemCard({ ds }: { ds: DesignSystemSummary }) {
   return (
-    <Card className="hover:border-accent">
-      <Link to={`/ds/${ds.id}`} className="block">
-        <h3 className="font-semibold">{ds.name}</h3>
-        <p className="text-sm text-neutral-600 line-clamp-2">{ds.description}</p>
-        <p className="mt-1 text-xs text-neutral-500">Owner: {ds.ownerName}</p>
+    <Card className="lift group relative flex h-full flex-col">
+      <Link to={`/ds/${ds.id}`} className="flex flex-1 flex-col after:absolute after:inset-0 after:rounded-xl">
+        <h3 className="text-lg font-semibold leading-snug transition-colors group-hover:text-accent">{ds.name}</h3>
+        <p className="mt-1 line-clamp-2 text-sm text-neutral-600">{ds.description}</p>
+        <p className="mt-auto pt-4 text-xs text-neutral-500">Owner: {ds.ownerName}</p>
         <div className="mt-2 flex flex-wrap gap-1.5"><StatusBadges ds={ds} /><Badge tone="blue">{ds.myRole}</Badge></div>
       </Link>
     </Card>

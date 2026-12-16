@@ -15,11 +15,11 @@ export function ComponentCatalog<C extends ComponentView>({ components, doc, sty
     <div className="space-y-6">
       {[...groups].map(([group, items]) => (
         <section key={group} aria-label={group}>
-          <h2 className="mb-2 text-lg font-semibold">{group}</h2>
-          <div className="grid gap-3">
+          <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-neutral-500">{group}</h2>
+          <div className="stagger grid gap-4">
             {items.map((c) => (
-              <Card key={c.name}>
-                <Link to={hrefFor(c)} className="mb-2 block"><span className="font-medium">{c.name}</span>{c.subtitle && <span className="ml-2 text-sm text-neutral-500">{c.subtitle}</span>}</Link>
+              <Card key={c.name} className="lift">
+                <Link to={hrefFor(c)} className="mb-3 block"><span className="font-semibold transition-colors hover:text-accent">{c.name}</span>{c.subtitle && <span className="ml-2 text-sm text-neutral-500">{c.subtitle}</span>}</Link>
                 <PreviewFrame title={`Preview of ${c.name}`} doc={doc} styles={styles} previewHtml={c.previewHtml} height={c.height} />
               </Card>
             ))}

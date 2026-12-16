@@ -9,10 +9,10 @@ export function CodeEditor({ value, onChange, language, height = 360, readOnly, 
 }) {
   const { dark } = useTheme();
   return (
-    <div role="group" aria-label={label} className="overflow-hidden rounded-lg border border-neutral-300">
+    <div role="group" aria-label={label} className="overflow-hidden rounded-xl border border-neutral-300">
       <Suspense fallback={<Loading label="Loading editor…" />}>
         <Monaco height={height} language={language} theme={dark ? "vs-dark" : "light"} value={value} onChange={(v) => onChange?.(v ?? "")}
-          options={{ minimap: { enabled: false }, readOnly, wordWrap: "on", scrollBeyondLastLine: false, ariaLabel: label }} />
+          options={{ minimap: { enabled: false }, fontFamily: "'JetBrains Mono Variable', ui-monospace, monospace", fontSize: 13, readOnly, wordWrap: "on", scrollBeyondLastLine: false, ariaLabel: label }} />
       </Suspense>
     </div>
   );

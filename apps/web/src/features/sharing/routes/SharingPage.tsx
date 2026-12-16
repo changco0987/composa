@@ -16,7 +16,7 @@ function AddPerson({ id, existing }: { id: string; existing: Set<string> }) {
   const list = (results.data ?? []).filter((u) => !existing.has(u.id));
   return (
     <Card className="mb-4">
-      <h2 className="mb-2 font-semibold">Add person</h2>
+      <h2 className="mb-3 text-lg font-semibold">Add person</h2>
       <div className="flex flex-wrap items-end gap-3">
         <Field label="Search by name or email">{(i) => <Input id={i} role="combobox" aria-expanded={list.length > 0} aria-controls="user-results" aria-autocomplete="list" value={text} onChange={(e) => setText(e.target.value)} />}</Field>
         <Field label="Role for new person">{(i) => <Select id={i} value={role} onChange={(e) => setRole(e.target.value as MemberRole)}><option value="viewer">Viewer</option><option value="editor">Editor</option></Select>}</Field>
@@ -52,7 +52,7 @@ export function SharingPage() {
       <PageTitle>Sharing</PageTitle>
       <Card className="mb-4">
         <fieldset disabled={setVis.isPending}>
-          <legend className="mb-2 font-semibold">Visibility</legend>
+          <legend className="mb-3 text-lg font-semibold">Visibility</legend>
           {([["private", "Private — only people you add"], ["allUsers", "All signed-in users can view published versions"]] as const).map(([v, label]) => (
             <label key={v} className="mb-1 flex items-center gap-2 text-sm">
               <input type="radio" name="visibility" checked={vis === v} onChange={() => setVis.mutate(v)} />{label}
@@ -62,15 +62,15 @@ export function SharingPage() {
       </Card>
       <AddPerson id={id} existing={new Set(members.data!.map((m) => m.userId))} />
       <Card>
-        <h2 className="mb-2 font-semibold">Members</h2>
-        <table className="w-full text-sm">
+        <h2 className="mb-3 text-lg font-semibold">Members</h2>
+        <table className="rtable w-full text-sm">
           <thead><tr className="text-left text-xs text-neutral-500"><th className="py-1">Person</th><th>Role</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>
             {members.data!.map((m) => (
               <tr key={m.userId} className="border-t border-neutral-200">
-                <td className="py-1.5">{m.displayName} <span className="text-neutral-500">{m.email}</span></td>
-                <td><Select aria-label={`Role of ${m.displayName}`} className="w-32" value={m.role} onChange={(e) => setMember.mutate({ userId: m.userId, role: e.target.value as MemberRole })}><option value="viewer">Viewer</option><option value="editor">Editor</option></Select></td>
-                <td className="text-right"><Button variant="ghost" aria-label={`Remove ${m.displayName}`} onClick={() => remove.mutate(m.userId)}><Trash2 size={14} /></Button></td>
+                <td className="py-2" data-label="Person">{m.displayName} <span className="text-neutral-500">{m.email}</span></td>
+                <td className="py-2" data-label="Role"><Select aria-label={`Role of ${m.displayName}`} className="w-32" value={m.role} onChange={(e) => setMember.mutate({ userId: m.userId, role: e.target.value as MemberRole })}><option value="viewer">Viewer</option><option value="editor">Editor</option></Select></td>
+                <td className="py-2 text-right" data-label="Actions"><Button variant="ghost" aria-label={`Remove ${m.displayName}`} onClick={() => remove.mutate(m.userId)}><Trash2 size={14} /></Button></td>
               </tr>
             ))}
             {members.data!.length === 0 && <tr><td colSpan={3} className="py-3 text-neutral-500">No members yet.</td></tr>}

@@ -21,13 +21,13 @@ export function ReleasesPage() {
         <Button variant="primary" onClick={() => setPublishing(true)}>Publish</Button>
       </>}>Releases</PageTitle>
       {q.data!.length === 0 ? <p className="text-sm text-neutral-500">Nothing published yet.</p> : (
-        <ul className="space-y-2">
+        <ul className="stagger space-y-3">
           {q.data!.map((r) => (
             <li key={r.number}>
-              <Card className="flex items-start justify-between gap-3">
-                <div>
+              <Card className="lift flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0">
                   <p className="font-semibold">v{r.number} <span className="text-sm font-normal text-neutral-500">by {r.publishedByName}, {new Date(r.publishedAt).toLocaleString()}</span></p>
-                  <p className="whitespace-pre-wrap text-sm">{r.notes}</p>
+                  <p className="mt-1 whitespace-pre-wrap break-words text-sm text-neutral-600">{r.notes}</p>
                 </div>
                 <div className="flex shrink-0 gap-2">
                   <Link to={`/ds/${id}/v/${r.number}/tokens`}><Button>View</Button></Link>

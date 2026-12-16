@@ -1,30 +1,78 @@
 @import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/jetbrains-mono";
 
+/* Design language: docs/DESIGN-cursor.md (warm cream canvas, warm ink, one orange accent, hairlines instead of shadows).
+   AA adjustments to the spec: filled buttons use primary-active #d04200 (white text 4.7:1), links #c23d00,
+   muted text #6b685e (5.2:1 on the canvas). The brand orange #f54e00 marks the logo and focus rings (3:1 is enough there). */
 @theme {
-  --color-accent: #4f46e5;
-  --color-accent-hover: #4338ca;
+  --font-sans: "Inter Variable", system-ui, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-mono: "JetBrains Mono Variable", "Fira Code", ui-monospace, monospace;
+
+  --color-brand: #f54e00;
+  --color-accent: #d04200;
+  --color-accent-hover: #b83a00;
+  --color-link: #c23d00;
+  --color-canvas: #f7f7f4;
   --color-surface: #ffffff;
-  /* Fixed in both themes: white text needs a dark red, and the mirrored red-600 would be light. */
-  --color-danger: #dc2626;
-  --color-danger-hover: #b91c1c;
+  /* Fixed in both themes: white text needs a dark red. */
+  --color-danger: #cf2d56;
+  --color-danger-hover: #b0244a;
+
+  /* Warm neutrals: 100 hairline-soft, 200 hairline, 300 hairline-strong, 500 muted, 600 body, 900 ink. */
+  --color-neutral-50: #fafaf7;
+  --color-neutral-100: #efeee8;
+  --color-neutral-200: #e6e5e0;
+  --color-neutral-300: #cfcdc4;
+  --color-neutral-400: #a09c92;
+  --color-neutral-500: #6b685e;
+  --color-neutral-600: #5a5852;
+  --color-neutral-700: #45433c;
+  --color-neutral-800: #35332c;
+  --color-neutral-900: #26251e;
+  --color-neutral-950: #1a1914;
+
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+
+  --ease-out-soft: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --animate-in: fade-up 0.35s var(--ease-out-soft) both;
+  --animate-fade: fade 0.2s ease-out both;
+  --animate-fade-out: fade-out 0.15s ease-in both;
+  --animate-pop: pop 0.22s var(--ease-out-soft) both;
+  --animate-slide-down: slide-down 0.22s var(--ease-out-soft) both;
+  --animate-toast: toast-in 0.3s var(--ease-out-soft) both;
+  --animate-shimmer: shimmer 1.4s linear infinite;
+
+  @keyframes fade-up { from { opacity: 0; transform: translateY(6px); } }
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes fade-out { to { opacity: 0; } }
+  @keyframes pop { from { opacity: 0; transform: translateY(8px) scale(0.97); } }
+  @keyframes slide-down { from { opacity: 0; transform: translateY(-6px); } }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(12px) scale(0.98); } }
+  @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 }
 
-/* Dark mode: the palettes the app uses are mirrored (50↔950, 100↔900, …), so no component needs dark: classes.
+/* Dark mode: a warm dark mirror of the neutrals; the status palettes are mirrored (50↔950, …), so no component needs dark: classes.
    bg-white (component previews) and text-white (on accent buttons) stay as they are. */
 .dark {
   color-scheme: dark;
-  --color-surface: oklch(20.5% 0 none);
-  --color-neutral-50: oklch(14.5% 0 none);
-  --color-neutral-100: oklch(20.5% 0 none);
-  --color-neutral-200: oklch(26.9% 0 none);
-  --color-neutral-300: oklch(37.1% 0 none);
-  --color-neutral-400: oklch(43.9% 0 none);
-  --color-neutral-500: oklch(70.8% 0 none);
-  --color-neutral-600: oklch(70.8% 0 none);
-  --color-neutral-700: oklch(87% 0 none);
-  --color-neutral-800: oklch(92.2% 0 none);
-  --color-neutral-900: oklch(97% 0 none);
-  --color-neutral-950: oklch(98.5% 0 none);
+  --color-canvas: #14130f;
+  --color-surface: #1c1b17;
+  --color-link: #ff7a3d;
+  --color-neutral-50: #191814;
+  --color-neutral-100: #24231e;
+  --color-neutral-200: #2f2e28;
+  --color-neutral-300: #45433b;
+  --color-neutral-400: #6b685e;
+  --color-neutral-500: #a09c92;
+  --color-neutral-600: #c9c6bc;
+  --color-neutral-700: #dcd9cf;
+  --color-neutral-800: #ebe9e2;
+  --color-neutral-900: #f7f7f4;
+  --color-neutral-950: #fafaf7;
   --color-red-50: oklch(25.8% 0.092 26.042);
   --color-red-100: oklch(39.6% 0.141 25.723);
   --color-red-200: oklch(44.4% 0.177 26.899);
@@ -70,19 +118,53 @@
   --color-indigo-900: oklch(93% 0.034 272.788);
   --color-indigo-950: oklch(96.2% 0.018 272.314);
 }
-.dark .text-accent { color: oklch(78.5% 0.115 274.713); }
 
-:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
-body { @apply bg-neutral-50 text-neutral-900 antialiased; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
-.md h1 { @apply text-2xl font-semibold mt-4 mb-2; }
-.md h2 { @apply text-xl font-semibold mt-4 mb-2; }
-.md h3 { @apply text-lg font-semibold mt-3 mb-1; }
+:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
+html { -webkit-tap-highlight-color: transparent; scroll-padding-top: 5rem; }
+/* Orange text on dark surfaces needs the lighter link orange to stay readable. */
+.dark .text-accent, .dark .hover\:text-accent:hover, .dark .group:hover .group-hover\:text-accent { color: var(--color-link); }
+body { @apply bg-canvas text-neutral-900 antialiased font-sans; font-feature-settings: "cv11", "ss01"; transition: background-color 0.3s, color 0.3s; }
+code, kbd, pre, samp { font-family: var(--font-mono); }
+/* Display type stays at weight 400 with negative tracking (magazine voice). */
+.display { font-weight: 400; letter-spacing: -0.015em; }
+
+/* Entrance stagger for card grids and lists. */
+.stagger > * { animation: var(--animate-in); }
+.stagger > :nth-child(2) { animation-delay: 40ms; }
+.stagger > :nth-child(3) { animation-delay: 80ms; }
+.stagger > :nth-child(4) { animation-delay: 120ms; }
+.stagger > :nth-child(5) { animation-delay: 160ms; }
+.stagger > :nth-child(n + 6) { animation-delay: 200ms; }
+
+/* Interactive cards: hairline darkens and the card rises a little. No shadows. */
+.lift { transition: border-color 0.2s, transform 0.2s var(--ease-out-soft), background-color 0.2s; }
+.lift:hover { border-color: var(--color-neutral-400); transform: translateY(-2px); }
+
+.skeleton { background: linear-gradient(90deg, var(--color-neutral-100) 25%, var(--color-neutral-200) 50%, var(--color-neutral-100) 75%); background-size: 400% 100%; animation: var(--animate-shimmer); }
+
+/* Tables that turn into stacked rows on phones: each cell shows its column name from data-label. */
+@media (max-width: 639px) {
+  .rtable thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .rtable tr { display: grid; gap: 0.5rem; padding: 0.75rem 0; }
+  .rtable td { display: block; padding: 0 !important; }
+  .rtable td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 0.25rem; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-neutral-500); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; animation-delay: 0ms !important; transition-duration: 0.01ms !important; }
+}
+
+.md h1 { @apply text-[26px] leading-tight font-normal tracking-tight mt-6 mb-3; }
+.md h2 { @apply text-[22px] leading-snug font-normal tracking-tight mt-6 mb-2; }
+.md h3 { @apply text-lg font-semibold mt-4 mb-1; }
 .md p, .md ul, .md ol, .md pre, .md table { @apply my-2; }
 .md ul { @apply list-disc pl-6; }
 .md ol { @apply list-decimal pl-6; }
 .md code { @apply bg-neutral-100 rounded px-1 text-sm; }
-.md pre { @apply bg-neutral-100 rounded-lg p-3 overflow-auto; }
+.md pre { @apply bg-neutral-50 border border-neutral-200 rounded-xl p-4 overflow-auto text-[13px]; }
 .md pre code { @apply p-0; }
 .md table { @apply border-collapse; }
 .md th, .md td { @apply border border-neutral-300 px-2 py-1 text-left; }
-.md a { @apply text-accent underline; }
+.md a { @apply text-link underline underline-offset-2; }
+.md table { @apply block overflow-x-auto; }
+.md { @apply leading-relaxed text-neutral-700; }
