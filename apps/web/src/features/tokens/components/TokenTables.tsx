@@ -9,7 +9,7 @@ export type Patch = (fn: (d: TokenDocument) => void) => void;
 export interface Check { invalid: (path: string) => boolean; touch: (path: string) => void }
 export const checkProps = (c: Check | undefined, path: string) => ({ "aria-invalid": c?.invalid(path) || undefined, onBlur: () => c?.touch(path) });
 
-const th = "px-2 py-1 text-left text-xs font-medium text-neutral-500";
+const th = "px-2 pb-2 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-neutral-500";
 
 export function Tokens({ doc, cat, readOnly, patch, check, sample, extra }: {
   doc: TokenDocument; cat: Cat; readOnly: boolean; patch: Patch; check?: Check;
@@ -19,23 +19,23 @@ export function Tokens({ doc, cat, readOnly, patch, check, sample, extra }: {
   const edit = (i: number, p: Partial<Token>) => patch((d) => { d[cat]!.tokens[i] = { ...d[cat]!.tokens[i], ...p }; });
   return (
     <div>
-      <table className="w-full text-sm">
+      <table className="rtable w-full text-sm">
         <thead><tr><th className={th}>Sample</th><th className={th}>Name</th><th className={th}>Value</th><th className={th}>Usage</th>{extra && <th className={th}>Contrast</th>}<th className={th}><span className="sr-only">Actions</span></th></tr></thead>
         <tbody>
           {tokens.map((t, i) => (
-            <tr key={i} className="border-t border-neutral-200 align-top">
-              <td className="px-2 py-1">{sample(t, i)}</td>
-              <td className="px-2 py-1"><Input aria-label={`Name of ${t.name || "new token"}`} value={t.name} readOnly={readOnly} {...checkProps(check, `${cat}.tokens.${i}.name`)} onChange={(e) => edit(i, { name: e.target.value })} /></td>
-              <td className="px-2 py-1"><Input aria-label={`Value of ${t.name || "new token"}`} value={t.value} readOnly={readOnly} {...checkProps(check, `${cat}.tokens.${i}.value`)} onChange={(e) => edit(i, { value: e.target.value })} /></td>
-              <td className="px-2 py-1"><Input aria-label={`Usage of ${t.name || "new token"}`} value={t.usage ?? ""} readOnly={readOnly} {...checkProps(check, `${cat}.tokens.${i}.usage`)} onChange={(e) => edit(i, { usage: e.target.value })} /></td>
-              {extra && <td className="px-2 py-1">{extra(t)}</td>}
-              <td className="px-2 py-1">{!readOnly && <Button variant="ghost" aria-label={`Remove ${t.name || "token"}`} onClick={() => patch((d) => { d[cat]!.tokens.splice(i, 1); })}><Trash2 size={14} /></Button>}</td>
+            <tr key={i} className="border-t border-neutral-200 align-top animate-fade">
+              <td className="px-2 py-2" data-label="Sample">{sample(t, i)}</td>
+              <td className="px-2 py-2" data-label="Name"><Input aria-label={`Name of ${t.name || "new token"}`} value={t.name} readOnly={readOnly} {...checkProps(check, `${cat}.tokens.${i}.name`)} onChange={(e) => edit(i, { name: e.target.value })} /></td>
+              <td className="px-2 py-2" data-label="Value"><Input aria-label={`Value of ${t.name || "new token"}`} value={t.value} readOnly={readOnly} {...checkProps(check, `${cat}.tokens.${i}.value`)} onChange={(e) => edit(i, { value: e.target.value })} /></td>
+              <td className="px-2 py-2" data-label="Usage"><Input aria-label={`Usage of ${t.name || "new token"}`} value={t.usage ?? ""} readOnly={readOnly} {...checkProps(check, `${cat}.tokens.${i}.usage`)} onChange={(e) => edit(i, { usage: e.target.value })} /></td>
+              {extra && <td className="px-2 py-2" data-label="Contrast">{extra(t)}</td>}
+              <td className="px-2 py-2">{!readOnly && <Button variant="ghost" aria-label={`Remove ${t.name || "token"}`} onClick={() => patch((d) => { d[cat]!.tokens.splice(i, 1); })}><Trash2 size={14} /></Button>}</td>
             </tr>
           ))}
           {tokens.length === 0 && <tr><td colSpan={6} className="px-2 py-3 text-neutral-500">No tokens.</td></tr>}
         </tbody>
       </table>
-      {!readOnly && <Button className="mt-2" onClick={() => patch((d) => { (d[cat] ??= { tokens: [] }).tokens.push({ name: "", value: "" }); })}><Plus size={14} />Add token</Button>}
+      {!readOnly && <Button className="mt-3" onClick={() => patch((d) => { (d[cat] ??= { tokens: [] }).tokens.push({ name: "", value: "" }); })}><Plus size={14} />Add token</Button>}
     </div>
   );
 }

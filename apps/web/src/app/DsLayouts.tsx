@@ -2,8 +2,8 @@ import { api, type DesignSystemSummary } from "@composa/api-client";
 import { tokensToCss, toTailwindTheme } from "@composa/schemas";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { Download } from "lucide-react";
-import { useState } from "react";
-import { Link, NavLink, Navigate, Outlet, useParams } from "react-router";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Link, NavLink, Navigate, Outlet, useLocation, useParams } from "react-router";
 import { StatusBadges } from "../features/design-systems/index.ts";
 import { PublishDialog } from "../features/releases/index.ts";
 import { useDesignSystem, useDraftTokens } from "../shared/api/hooks.ts";
@@ -11,7 +11,39 @@ import { downloadText } from "../shared/download.ts";
 import { Button, ErrorBox, Loading } from "../shared/ui.tsx";
 
 const canEdit = (ds: DesignSystemSummary) => ds.myRole === "owner" || ds.myRole === "editor";
-const navCls = ({ isActive }: { isActive: boolean }) => `block rounded-lg px-3 py-1.5 text-sm ${isActive ? "bg-neutral-200 font-semibold" : "hover:bg-neutral-100"}`;
+const navCls = ({ isActive }: { isActive: boolean }) =>
+  `relative flex h-10 shrink-0 snap-start items-center rounded-lg px-3 text-sm font-medium transition-colors duration-150 ${isActive ? "bg-surface text-neutral-900 ring-1 ring-neutral-200 md:bg-neutral-100 md:ring-0" : "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900"}`;
+
+/** Section nav: a sticky sidebar from md up, a scrollable tab strip on phones. Content re-animates per section. */
+function Sections({ label, links }: { label: string; links: string[][] }) {
+  const { pathname } = useLocation();
+  const strip = useRef<HTMLElement>(null);
+  // Phones: keep the active tab visible in the strip (horizontal only; the page itself doesn't scroll).
+  useEffect(() => {
+    const nav = strip.current, active = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (nav && active && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = active.offsetLeft - nav.clientWidth / 2 + active.offsetWidth / 2;
+  }, [pathname]);
+  return (
+    <div className="flex flex-col gap-4 md:flex-row md:gap-8">
+      <nav ref={strip} aria-label={label} className="-mx-4 flex snap-x gap-1 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:sticky md:top-24 md:mx-0 md:w-48 md:flex-col md:self-start md:overflow-visible md:px-0">
+        {links.map(([to, text]) => <NavLink key={to} to={to} className={navCls}>{text}</NavLink>)}
+      </nav>
+      <div key={pathname} className="min-w-0 flex-1 animate-in"><Outlet /></div>
+    </div>
+  );
+}
+
+function DsHeader({ title, badges, actions }: { title: string; badges: ReactNode; actions: ReactNode }) {
+  return (
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-4 sm:mb-8">
+      <div className="min-w-0">
+        <h1 className="display break-words text-[26px] leading-tight sm:text-[36px]">{title}</h1>
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">{badges}</div>
+      </div>
+      <div className="flex flex-wrap gap-2">{actions}</div>
+    </div>
+  );
+}
 
 /** Loads the summary once for everything under /ds/:id. */
 export function DsGate() {
@@ -36,12 +68,12 @@ function ExportMenu({ id, name }: { id: string; name: string }) {
     const r = tokens.data ?? (await api.draft.tokens(id));
     return r.document;
   };
-  const item = "cursor-pointer rounded px-3 py-1.5 text-sm outline-none data-[highlighted]:bg-neutral-100";
+  const item = "flex h-10 cursor-pointer items-center rounded-md px-3 text-sm outline-none transition-colors data-[highlighted]:bg-neutral-100";
   return (
     <Menu.Root>
       <Menu.Trigger asChild><Button><Download size={14} />Export</Button></Menu.Trigger>
       <Menu.Portal>
-        <Menu.Content align="end" className="z-50 min-w-48 rounded-lg border border-neutral-200 bg-surface p-1 shadow-lg">
+        <Menu.Content align="end" sideOffset={6} className="z-50 min-w-52 rounded-xl border border-neutral-300 bg-surface p-1 data-[state=open]:animate-slide-down">
           <Menu.Item asChild className={item}><a href={api.draft.exportUrl(id)} download>Download zip</a></Menu.Item>
           <Menu.Item className={item} onSelect={async () => downloadText(`${name}-variables.css`, tokensToCss(await doc()))}>CSS variables</Menu.Item>
           <Menu.Item className={item} onSelect={async () => downloadText(`${name}-theme.css`, toTailwindTheme(await doc()))}>Tailwind theme</Menu.Item>
@@ -59,19 +91,11 @@ export function WorkspaceLayout() {
   const links = [["tokens", "Tokens"], ["components", "Components"], ["docs", "Docs"], ["assets", "Assets"], ["releases", "Releases"], ...(ds.myRole === "owner" ? [["sharing", "Sharing"]] : []), ["settings", "Settings"]];
   return (
     <div>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2"><h1 className="text-2xl font-semibold">{ds.name}</h1><StatusBadges ds={ds} /></div>
-        <div className="flex gap-2">
-          <ExportMenu id={id} name={ds.name} />
-          <Button variant="primary" onClick={() => setPublishing(true)}>Publish</Button>
-        </div>
-      </div>
-      <div className="flex gap-6">
-        <nav aria-label="Design system sections" className="w-44 shrink-0 space-y-0.5">
-          {links.map(([to, label]) => <NavLink key={to} to={to} className={navCls}>{label}</NavLink>)}
-        </nav>
-        <div className="min-w-0 flex-1"><Outlet /></div>
-      </div>
+      <DsHeader title={ds.name} badges={<StatusBadges ds={ds} />} actions={<>
+        <ExportMenu id={id} name={ds.name} />
+        <Button variant="primary" onClick={() => setPublishing(true)}>Publish</Button>
+      </>} />
+      <Sections label="Design system sections" links={links} />
       <PublishDialog id={id} open={publishing} onOpenChange={setPublishing} />
     </div>
   );
@@ -82,19 +106,11 @@ export function ReleaseLayout() {
   const ds = useDesignSystem(id).data!;
   return (
     <div>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2"><h1 className="text-2xl font-semibold">{ds.name}</h1><span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-900">v{n} (read-only)</span></div>
-        <div className="flex gap-2">
-          {canEdit(ds) && <Link to={`/ds/${id}`}><Button>Back to draft</Button></Link>}
-          <a href={api.releases.exportUrl(id, Number(n))} download><Button><Download size={14} />Download zip</Button></a>
-        </div>
-      </div>
-      <div className="flex gap-6">
-        <nav aria-label="Release sections" className="w-44 shrink-0 space-y-0.5">
-          {[["tokens", "Tokens"], ["components", "Components"], ["docs", "Docs"], ["assets", "Assets"]].map(([to, label]) => <NavLink key={to} to={to} className={navCls}>{label}</NavLink>)}
-        </nav>
-        <div className="min-w-0 flex-1"><Outlet /></div>
-      </div>
+      <DsHeader title={ds.name} badges={<span className="rounded-full bg-green-100 px-2.5 py-1 text-xs font-medium text-green-900">v{n} (read-only)</span>} actions={<>
+        {canEdit(ds) && <Link to={`/ds/${id}`}><Button>Back to draft</Button></Link>}
+        <a href={api.releases.exportUrl(id, Number(n))} download><Button><Download size={14} />Download zip</Button></a>
+      </>} />
+      <Sections label="Release sections" links={[["tokens", "Tokens"], ["components", "Components"], ["docs", "Docs"], ["assets", "Assets"]]} />
     </div>
   );
 }

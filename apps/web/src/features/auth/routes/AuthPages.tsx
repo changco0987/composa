@@ -27,22 +27,27 @@ function AuthForm({ kind }: { kind: "login" | "register" }) {
   const err = mutation.error instanceof ApiError
     ? (kind === "login" && mutation.error.status === 401 ? "Invalid email or password" : mutation.error.message) : null;
   return (
-    <div className="mx-auto mt-24 w-96 max-w-[92vw]">
-      <div className="fixed right-3 top-3"><ThemeToggle /></div>
+    <>
+    <div className="fixed right-3 top-3 z-10"><ThemeToggle /></div>
+    <div className="mx-auto w-full max-w-sm animate-in px-4 pb-12 pt-16 sm:pt-24">
+      <div className="mb-8 flex items-center gap-2 text-[17px] font-medium tracking-tight">
+        <span aria-hidden className="grid size-7 place-items-center rounded-md bg-brand text-sm font-semibold text-white">C</span>Composa
+      </div>
       <Card>
-        <h1 className="mb-4 text-xl font-semibold">{kind === "login" ? "Sign in" : "Create account"}</h1>
-        <form onSubmit={submit} className="space-y-3" noValidate>
+        <h1 className="display mb-6 text-[26px] leading-tight">{kind === "login" ? "Sign in" : "Create account"}</h1>
+        <form onSubmit={submit} className="space-y-4" noValidate>
           {kind === "register" && <Field label="Display name" error={errors.displayName?.message}>{(id) => <Input id={id} autoComplete="name" {...register("displayName")} />}</Field>}
           <Field label="Email" error={errors.email?.message}>{(id) => <Input id={id} type="email" autoComplete="email" {...register("email")} />}</Field>
           <Field label="Password" error={errors.password?.message}>{(id) => <PasswordInput id={id} autoComplete={kind === "login" ? "current-password" : "new-password"} {...register("password")} />}</Field>
-          {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
+          {err && <p role="alert" className="animate-fade text-sm text-red-600">{err}</p>}
           <Button type="submit" variant="primary" disabled={mutation.isPending} className="w-full justify-center">{kind === "login" ? "Sign in" : "Register"}</Button>
         </form>
-        <p className="mt-3 text-sm text-neutral-600">
-          {kind === "login" ? <>No account? <Link className="text-accent underline" to="/register">Register</Link></> : <>Have an account? <Link className="text-accent underline" to="/login">Sign in</Link></>}
+        <p className="mt-4 text-sm text-neutral-600">
+          {kind === "login" ? <>No account? <Link className="text-link underline" to="/register">Register</Link></> : <>Have an account? <Link className="text-link underline" to="/login">Sign in</Link></>}
         </p>
       </Card>
     </div>
+    </>
   );
 }
 export const LoginPage = () => <AuthForm kind="login" />;
