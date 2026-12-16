@@ -15,6 +15,7 @@ Composa turns a design system — tokens, components, guidelines and brand asset
 - **Publish** an immutable version with release notes. Compare any two versions (or the draft), and restore an old version into the draft.
 - **Share:** keep it private to people you add (Viewer or Editor), or let everyone signed in view the published versions.
 - **Import and export** a zip in the claude.ai design-system artifact format. Export CSS variables and a Tailwind v4 `@theme` too.
+- **Connect AI assistants** (Claude Code, Cursor, VS Code…) through the built-in MCP server, with personal API keys. See [Connect an AI assistant (MCP)](#connect-an-ai-assistant-mcp).
 - **Safe collaboration without live co-editing:** if two people save the same thing, the second save is refused with a "Reload" prompt instead of overwriting.
 
 ## Tech stack
@@ -119,6 +120,34 @@ Building the API rewrites `apps/api/openapi/Composa.Api.json`. Regenerate the cl
 ```sh
 pnpm --filter @composa/api-client gen && pnpm typecheck
 ```
+
+## Connect an AI assistant (MCP)
+
+Composa runs an [MCP](https://modelcontextprotocol.io) server at `/mcp` (Streamable HTTP). It has one tool per app action: list and read design systems, edit tokens, components, styles, docs and assets, publish and restore releases, manage members, import and export zips. Every tool goes through the same API, so roles, validation and edit conflicts work exactly as in the app.
+
+1. In the app, open **API keys** (top right), name a key, choose the access (full or read-only) and the expiry, and create it.
+2. Copy the key. It is shown once only.
+3. Add the server to your client. The page shows both forms ready to copy:
+
+```bash
+claude mcp add --transport http composa https://<your-host>/mcp --header "Authorization: Bearer cmp_…"
+```
+
+```json
+{ "mcpServers": { "composa": { "type": "http", "url": "https://<your-host>/mcp", "headers": { "Authorization": "Bearer cmp_…" } } } }
+```
+
+**How keys are protected**
+
+- Keys are `cmp_` + 256 random bits (OS CSPRNG) + a checksum. The prefix lets secret scanners spot a leaked key; the checksum rejects typos without a database lookup.
+- Only a SHA-256 hash and the last 4 characters are stored, so a database leak does not leak usable keys.
+- Every key expires (7–365 days). **Rotate** issues a new key with the same name, access and lifetime; the old key keeps working for a grace period you choose (none, 1 hour, 24 hours or 7 days), so clients can be switched over without downtime. **Revoke** stops a key at once.
+- Read-only keys can only read. Each key has exactly its owner's access to each design system.
+- Keys can't create, list, rotate or revoke keys: that needs a browser sign-in, so a leaked key can't extend itself.
+- `/mcp` accepts API keys only, never the browser cookie. Requests with a key are rate-limited per client IP (`RateLimit:ApiKeyPerMinute`, default 600), and the last use of each key is recorded.
+- Always use HTTPS: the key travels in the `Authorization` header.
+
+The MCP tools call the API on the same server. When the API listens on an address it can't reach itself through, set `Mcp__SelfBaseUrl` (for example `http://127.0.0.1:8080`).
 
 ## Run with Docker
 

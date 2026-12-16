@@ -28,29 +28,29 @@ export function TypeEditor({ doc, readOnly, patch, check }: { doc: TokenDocument
   return (
     <div className="space-y-6">
       <section aria-label="Font families">
-        <h3 className="mb-2 font-semibold">Families</h3>
+        <h3 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-neutral-500">Families</h3>
         {Object.entries(families).map(([key, value], i) => (
-          <div key={i} className="mb-1 flex gap-2">
-            <Input aria-label={`Family key ${key}`} className="w-40" value={key} readOnly={readOnly} onChange={(e) => renameFamily(key, e.target.value)} />
-            <Input aria-label={`Family stack ${key}`} value={value} readOnly={readOnly} onChange={(e) => patch((d) => { ensure(d).families![key] = e.target.value; })} />
+          <div key={i} className="mb-2 flex flex-wrap gap-2 sm:flex-nowrap">
+            <Input aria-label={`Family key ${key}`} className="w-full sm:w-40" value={key} readOnly={readOnly} onChange={(e) => renameFamily(key, e.target.value)} />
+            <Input aria-label={`Family stack ${key}`} className="min-w-48 flex-1" value={value} readOnly={readOnly} onChange={(e) => patch((d) => { ensure(d).families![key] = e.target.value; })} />
             {!readOnly && <Button variant="ghost" aria-label={`Remove family ${key}`} onClick={() => patch((d) => { delete d.type!.families![key]; })}><Trash2 size={14} /></Button>}
           </div>
         ))}
         {!readOnly && <Button onClick={() => patch((d) => { const f = (ensure(d).families ??= {}); f[`family-${Object.keys(f).length + 1}`] = ""; })}><Plus size={14} />Add family</Button>}
       </section>
       <section aria-label="Type styles">
-        <h3 className="mb-2 font-semibold">Styles</h3>
+        <h3 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-neutral-500">Styles</h3>
         {!readOnly && (
           <div className="mb-3 flex flex-wrap items-center gap-2">
-            <Select aria-label="Typography template" className="w-64" value={tpl} onChange={(e) => setTpl(e.target.value)}>
+            <Select aria-label="Typography template" className="w-full sm:w-64" value={tpl} onChange={(e) => setTpl(e.target.value)}>
               {TYPE_TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
             </Select>
             <Button onClick={addTemplate}><Plus size={14} />Add from template</Button>
           </div>
         )}
         {groups.map((g, gi) => (
-          <div key={gi} className="mb-4 rounded-lg border border-neutral-200 bg-surface p-3">
-            <div className="mb-2 flex gap-2">
+          <div key={gi} className="mb-4 animate-fade rounded-xl border border-neutral-200 bg-surface p-3 sm:p-4">
+            <div className="mb-2 flex flex-wrap gap-2 sm:flex-nowrap">
               <Input aria-label={`Group name ${gi + 1}`} value={g.name} readOnly={readOnly} {...checkProps(check, `type.groups.${gi}.name`)} onChange={(e) => patch((d) => { d.type!.groups![gi].name = e.target.value; })} />
               <Select aria-label={`Family of group ${g.name || gi + 1}`} className="w-40" value={g.family ?? ""} disabled={readOnly} onChange={(e) => patch((d) => { d.type!.groups![gi].family = e.target.value; })}>
                 <option value="">(none)</option>

@@ -20,7 +20,7 @@ function DiffList({ title, d }: { title: string; d: Diff }) {
   const none = rows.every(([, xs]) => xs.length === 0);
   return (
     <Card>
-      <h2 className="mb-2 font-semibold">{title}</h2>
+      <h2 className="mb-3 text-lg font-semibold">{title}</h2>
       {none ? <p className="text-sm text-neutral-500">No differences.</p> : rows.map(([label, xs, cls]) => xs.length > 0 && (
         <div key={label} className="mb-2">
           <h3 className={`text-sm font-medium ${cls}`}>{label} ({xs.length})</h3>

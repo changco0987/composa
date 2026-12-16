@@ -19,6 +19,9 @@ export type DocPageDto = S["DocPageDto"];
 export type DocPageInput = Required<S["DocPageInput"]>;
 export type AssetDto = S["AssetDto"];
 export type ReleaseSummary = S["ReleaseSummary"];
+export type ApiKeyDto = S["ApiKeyDto"];
+export type ApiKeyScope = S["ApiKeyScope"];
+export type ApiKeySecret = S["ApiKeySecret"];
 
 export type TokensResponse = Omit<S["TokensDto"], "document"> & { document: TokenDocument };
 export type StylesResponse = S["StylesDto"];
