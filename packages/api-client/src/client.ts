@@ -53,6 +53,7 @@ export const api = {
     members: (id: string) => get<T.MemberDto[]>(`${ds(id)}/members`),
     setMember: (id: string, userId: string, role: T.MemberRole) => send<T.MemberDto>("PUT", `${ds(id)}/members/${userId}`, { role }),
     removeMember: (id: string, userId: string) => send<void>("DELETE", `${ds(id)}/members/${userId}`),
+    transferOwnership: (id: string, userId: string) => send<T.DesignSystemSummary>("PUT", `${ds(id)}/owner`, { userId }),
     activity: (id: string) => get<T.ActivityDto[]>(`${ds(id)}/activity`),
   },
   draft: {

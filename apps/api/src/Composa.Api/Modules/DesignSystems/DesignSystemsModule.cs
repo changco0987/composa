@@ -12,6 +12,7 @@ public sealed record CreateDesignSystemRequest(string Name, string? Description)
 public sealed record UpdateDesignSystemRequest(string Name, string? Description, int Version);
 public sealed record SetVisibilityRequest(Visibility Visibility);
 public sealed record SetMemberRequest(MemberRole Role);
+public sealed record TransferOwnershipRequest(Guid UserId);
 public sealed record MemberDto(Guid UserId, string Email, string DisplayName, MemberRole Role);
 public sealed record ActivityDto(DateTime At, string UserName, string Action, string Summary);
 
@@ -38,6 +39,7 @@ public static class DesignSystemsModule
         g.MapGet(one + "/members", Members).RequireAccess(AccessLevel.Editor);
         g.MapPut(one + "/members/{userId:guid}", SetMember).RequireAccess(AccessLevel.Owner).ProducesProblem(400);
         g.MapDelete(one + "/members/{userId:guid}", RemoveMember).RequireAccess(AccessLevel.Owner);
+        g.MapPut(one + "/owner", TransferOwnership).RequireAccess(AccessLevel.Owner).ProducesProblem(400).ProducesProblem(403).ProducesProblem(404);
         g.MapGet(one + "/activity", Activity).RequireAccess(AccessLevel.Editor);
     }
 
@@ -153,6 +155,28 @@ public static class DesignSystemsModule
     {
         await db.Set<DesignSystemMember>().Where(m => m.DesignSystemId == id && m.UserId == userId).ExecuteDeleteAsync();
         return TypedResults.NoContent();
+    }
+
+    /// <summary>Hands the design system to another user. The previous owner stays on as an editor; the new owner's member row goes away.</summary>
+    private static async Task<Results<Ok<DesignSystemSummary>, ProblemHttpResult>> TransferOwnership(Guid id, TransferOwnershipRequest req, ICurrentUser me,
+        AppDbContext db, IUserDirectory users, IDraftActivity activity, IDesignSystemCatalog catalog)
+    {
+        if ((await users.GetUsersAsync([req.UserId])).GetValueOrDefault(req.UserId) is not { } user) return Problems.NotFound("User not found");
+        await using (var tx = await db.Database.BeginTransactionAsync())
+        {
+            // Lock the row so two concurrent transfers can't both pass the owner check.
+            var ds = await db.Set<DesignSystem>().FromSql($"SELECT * FROM DesignSystems WHERE Id = {id} FOR UPDATE").SingleAsync();
+            if (ds.OwnerId != me.Id) return Problems.Forbidden("Only the owner can transfer ownership.");
+            if (req.UserId == ds.OwnerId) return Problems.BadRequest("That person already owns this design system.");
+            var previous = ds.OwnerId;
+            await db.Set<DesignSystemMember>().Where(m => m.DesignSystemId == id && (m.UserId == req.UserId || m.UserId == previous)).ExecuteDeleteAsync();
+            ds.OwnerId = req.UserId;
+            db.Add(new DesignSystemMember { DesignSystemId = id, UserId = previous, Role = MemberRole.Editor });
+            await activity.RecordAsync(id, "ownership.transfer", $"Transferred ownership to {user.DisplayName}", touchDraft: false);
+            await db.SaveChangesAsync();
+            await tx.CommitAsync();
+        }
+        return TypedResults.Ok(await catalog.GetSummaryAsync(id, AccessLevel.Editor));
     }
 
     private static async Task<Ok<ActivityDto[]>> Activity(Guid id, AppDbContext db, IUserDirectory users)
