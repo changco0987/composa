@@ -62,6 +62,9 @@ public sealed class ComposaTools(SelfApi api)
     [McpServerTool(Name = "remove_member", Destructive = true), Description("Owner only. Remove a person's access.")]
     public Task<string> RemoveMember(Guid designSystemId, Guid userId) => api.SendAsync(HttpMethod.Delete, $"{Ds(designSystemId)}/members/{userId}");
 
+    [McpServerTool(Name = "transfer_ownership", Destructive = true), Description("Owner only. Make another person (find them with search_users) the owner. You stay on as an editor and can no longer manage sharing.")]
+    public Task<string> TransferOwnership(Guid designSystemId, Guid userId) => api.SendAsync(HttpMethod.Put, $"{Ds(designSystemId)}/owner", new { userId });
+
     // ── Draft: everything ──
 
     [McpServerTool(Name = "get_draft_snapshot", ReadOnly = true), Description("The whole draft in one call: tokens, components, shared styles, docs and asset list.")]

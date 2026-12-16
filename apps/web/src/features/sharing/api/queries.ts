@@ -15,6 +15,14 @@ export function useRemoveMember(id: string) {
   const qc = useQueryClient();
   return useMutation({ mutationFn: (userId: string) => api.designSystems.removeMember(id, userId), onSuccess: () => qc.invalidateQueries({ queryKey: key(id) }), onError: (e) => handleMutationError(e) });
 }
+export function useTransferOwnership(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (userId: string) => api.designSystems.transferOwnership(id, userId),
+    onSuccess: (ds) => { qc.setQueryData(k.ds(id), ds); qc.invalidateQueries({ queryKey: key(id) }); qc.invalidateQueries({ queryKey: ["design-systems"] }); },
+    onError: (e) => handleMutationError(e),
+  });
+}
 export function useSetVisibility(id: string) {
   const qc = useQueryClient();
   return useMutation({ mutationFn: (v: Visibility) => api.designSystems.setVisibility(id, v), onSuccess: (ds) => qc.setQueryData(k.ds(id), ds), onError: (e) => handleMutationError(e) });

@@ -132,6 +132,32 @@ public class AuthAndAccessTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task Owner_can_transfer_ownership_and_stays_on_as_editor()
+    {
+        var owner = await api.NewUserAsync(); var editor = await api.NewUserAsync(); var outsider = await api.NewUserAsync();
+        var ds = await owner.CreateDesignSystemAsync();
+        Assert.Equal(HttpStatusCode.OK, await owner.StatusAsync(HttpMethod.Put, Url(ds, $"/members/{editor.Id}"), new { role = "editor" }));
+
+        Assert.Equal(HttpStatusCode.Forbidden, await editor.StatusAsync(HttpMethod.Put, Url(ds, "/owner"), new { userId = editor.Id }));
+        Assert.Equal(HttpStatusCode.BadRequest, await owner.StatusAsync(HttpMethod.Put, Url(ds, "/owner"), new { userId = owner.Id }));
+        Assert.Equal(HttpStatusCode.NotFound, await owner.StatusAsync(HttpMethod.Put, Url(ds, "/owner"), new { userId = Guid.NewGuid() }));
+
+        Assert.Equal(HttpStatusCode.OK, await owner.StatusAsync(HttpMethod.Put, Url(ds, "/owner"), new { userId = editor.Id }));
+        Assert.Equal("owner", (string)(await editor.GetJsonAsync(Url(ds)))["myRole"]!);
+        Assert.Equal("editor", (string)(await owner.GetJsonAsync(Url(ds)))["myRole"]!);
+        var members = (await editor.Http.GetFromJsonAsync<JsonArray>(Url(ds, "/members")))!;
+        Assert.Equal([owner.Id.ToString()], members.Select(m => (string)m!["userId"]!).ToArray()); // new owner's member row is gone
+        Assert.Equal("editor", (string)members.Single()!["role"]!);
+
+        // Owner-only actions now belong to the new owner.
+        Assert.Equal(HttpStatusCode.Forbidden, await owner.StatusAsync(HttpMethod.Put, Url(ds, $"/members/{outsider.Id}"), new { role = "viewer" }));
+        Assert.Equal(HttpStatusCode.Forbidden, await owner.StatusAsync(HttpMethod.Put, Url(ds, "/owner"), new { userId = owner.Id }));
+        Assert.Equal(HttpStatusCode.OK, await editor.StatusAsync(HttpMethod.Put, Url(ds, $"/members/{outsider.Id}"), new { role = "viewer" }));
+        Assert.Contains((await editor.Http.GetFromJsonAsync<JsonArray>(Url(ds, "/activity")))!, a => (string)a!["action"]! == "ownership.transfer");
+        Assert.Single((await editor.Http.GetFromJsonAsync<JsonArray>("/api/design-systems?scope=mine"))!, d => (string)d!["id"]! == (string)ds["id"]! && (string)d["myRole"]! == "owner");
+    }
+
+    [Fact]
     public async Task Reader_only_exists_once_something_is_published()
     {
         var owner = await api.NewUserAsync(); var other = await api.NewUserAsync();
