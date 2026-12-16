@@ -1,10 +1,11 @@
-import type { MemberRole } from "@composa/api-client";
-import { Trash2 } from "lucide-react";
+import type { MemberDto, MemberRole } from "@composa/api-client";
+import { Crown, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useParams } from "react-router";
 import { useDesignSystem } from "../../../shared/api/hooks.ts";
-import { Button, Card, ErrorBox, Field, Input, Loading, PageTitle, Select } from "../../../shared/ui.tsx";
-import { useMembers, useRemoveMember, useSetMember, useSetVisibility, useUserSearch } from "../api/queries.ts";
+import { toast } from "../../../shared/toast.tsx";
+import { Button, Card, ConfirmDialog, ErrorBox, Field, Input, Loading, PageTitle, Select } from "../../../shared/ui.tsx";
+import { useMembers, useRemoveMember, useSetMember, useSetVisibility, useTransferOwnership, useUserSearch } from "../api/queries.ts";
 
 function AddPerson({ id, existing }: { id: string; existing: Set<string> }) {
   const [text, setText] = useState("");
@@ -43,6 +44,8 @@ export function SharingPage() {
   const setVis = useSetVisibility(id);
   const setMember = useSetMember(id);
   const remove = useRemoveMember(id);
+  const transfer = useTransferOwnership(id);
+  const [newOwner, setNewOwner] = useState<MemberDto | null>(null);
   if (ds.isLoading || members.isLoading) return <Loading />;
   if (ds.error || members.error || !ds.data) return <ErrorBox error={ds.error ?? members.error} />;
   if (ds.data.myRole !== "owner") return <div><PageTitle>Sharing</PageTitle><p className="text-neutral-600">Only the owner ({ds.data.ownerName}) can change who has access.</p></div>;
@@ -70,13 +73,19 @@ export function SharingPage() {
               <tr key={m.userId} className="border-t border-neutral-200">
                 <td className="py-2" data-label="Person">{m.displayName} <span className="text-neutral-500">{m.email}</span></td>
                 <td className="py-2" data-label="Role"><Select aria-label={`Role of ${m.displayName}`} className="w-32" value={m.role} onChange={(e) => setMember.mutate({ userId: m.userId, role: e.target.value as MemberRole })}><option value="viewer">Viewer</option><option value="editor">Editor</option></Select></td>
-                <td className="py-2 text-right" data-label="Actions"><Button variant="ghost" aria-label={`Remove ${m.displayName}`} onClick={() => remove.mutate(m.userId)}><Trash2 size={14} /></Button></td>
+                <td className="whitespace-nowrap py-2 text-right" data-label="Actions">
+                  <Button variant="ghost" aria-label={`Make ${m.displayName} the owner`} title="Make owner" onClick={() => setNewOwner(m)}><Crown size={14} /></Button>
+                  <Button variant="ghost" aria-label={`Remove ${m.displayName}`} title="Remove" onClick={() => remove.mutate(m.userId)}><Trash2 size={14} /></Button>
+                </td>
               </tr>
             ))}
             {members.data!.length === 0 && <tr><td colSpan={3} className="py-3 text-neutral-500">No members yet.</td></tr>}
           </tbody>
         </table>
       </Card>
+      <ConfirmDialog open={newOwner != null} onOpenChange={(o) => !o && setNewOwner(null)} title={`Make ${newOwner?.displayName} the owner?`} confirmLabel="Transfer ownership" busy={transfer.isPending} danger
+        description={`${newOwner?.displayName} (${newOwner?.email}) will own this design system and decide who has access. You stay on as an editor; only the new owner can give ownership back.`}
+        onConfirm={() => transfer.mutate(newOwner!.userId, { onSuccess: () => { toast(`${newOwner!.displayName} now owns this design system`); setNewOwner(null); } })} />
     </div>
   );
 }
