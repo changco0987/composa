@@ -194,3 +194,33 @@ test("phone layout: menu, section tabs, no sideways scrolling", async ({ browser
   expect(errors).toEqual([]);
   await ctx.close();
 });
+
+test("transfer ownership to a member", async ({ browser }) => {
+  const errors: string[] = [];
+  const stamp = Date.now();
+  const nameB = `Heir ${stamp}`;
+  const ctxB = await browser.newContext();
+  const pageB = await ctxB.newPage();
+  await register(pageB, nameB, `h-${stamp}@example.com`);
+  const page = await (await browser.newContext()).newPage();
+  watchErrors(page, errors);
+  await register(page, `Founder ${stamp}`, `f-${stamp}@example.com`);
+
+  await page.getByRole("button", { name: "New design system", exact: true }).click();
+  await page.getByLabel("Name", { exact: true }).fill(`Handover ${stamp}`);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(page).toHaveURL(/\/ds\/[0-9a-f-]+/);
+  const url = page.url().replace(/\/[a-z]+$/, "");
+  await page.getByRole("link", { name: "Sharing", exact: true }).click();
+  await page.getByLabel("Search by name or email", { exact: true }).fill(nameB);
+  await page.getByRole("button", { name: `Add ${nameB}` }).click();
+  await page.getByRole("button", { name: `Make ${nameB} the owner` }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Transfer ownership", exact: true }).click();
+  await expect(page.getByText(`Only the owner (${nameB}) can change who has access.`)).toBeVisible();
+
+  await pageB.goto(`${url}/sharing`);
+  await expect(pageB.getByRole("heading", { name: "Members" })).toBeVisible();
+  await expect(pageB.getByLabel(`Role of Founder ${stamp}`)).toHaveValue("editor");
+  expect(errors).toEqual([]);
+  await ctxB.close();
+});
