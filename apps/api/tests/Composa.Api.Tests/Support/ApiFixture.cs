@@ -1,4 +1,8 @@
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Composa.Api.Modules.Mcp;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -25,6 +29,11 @@ public sealed class ApiFixture : IAsyncLifetime
             b.UseEnvironment("Testing");
             b.UseSetting("ConnectionStrings:Default", connectionString);
             b.UseSetting("RateLimit:AuthPerMinute", "100000");
+            b.UseSetting("RateLimit:ApiKeyPerMinute", "100000");
+            // MCP tools call the API over loopback; in tests "loopback" is the in-memory TestServer.
+            b.UseSetting("Mcp:SelfBaseUrl", "http://localhost/");
+            b.ConfigureTestServices(s => s.AddHttpClient(SelfApi.ClientName)
+                .ConfigurePrimaryHttpMessageHandler(sp => ((TestServer)sp.GetRequiredService<IServer>()).CreateHandler()));
         });
 
     public async Task InitializeAsync()

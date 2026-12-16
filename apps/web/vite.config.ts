@@ -11,8 +11,8 @@ const securityHeaders = Object.fromEntries(
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  server: { port: 5175, strictPort: true, proxy: { "/api": "http://localhost:5180" } },
-  preview: { port: 5176, strictPort: true, proxy: { "/api": "http://localhost:5180" }, headers: securityHeaders },
+  server: { port: 5175, strictPort: true, proxy: { "/api": "http://localhost:5180", "/mcp": "http://localhost:5180" } },
+  preview: { port: 5176, strictPort: true, proxy: { "/api": "http://localhost:5180", "/mcp": "http://localhost:5180" }, headers: securityHeaders },
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],

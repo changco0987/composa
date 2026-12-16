@@ -1,4 +1,4 @@
-import { LogOut } from "lucide-react";
+import { KeyRound, LogOut } from "lucide-react";
 import { Link, Outlet, useNavigate } from "react-router";
 import { useLogout, useMe } from "../features/auth/index.ts";
 import { ThemeToggle } from "../shared/ThemeToggle.tsx";
@@ -15,6 +15,7 @@ export function AppShell() {
         <div className="flex items-center gap-3 text-sm">
           <ThemeToggle />
           <span>{me.data?.displayName}</span>
+          <Link to="/account/api-keys" className="inline-flex items-center gap-1 rounded-md px-2 py-1 hover:bg-neutral-200"><KeyRound size={14} />API keys</Link>
           <Button onClick={() => logout.mutate(undefined, { onSuccess: () => nav("/login") })}><LogOut size={14} />Sign out</Button>
         </div>
       </header>

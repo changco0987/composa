@@ -40,6 +40,7 @@ public static partial class IdentityModule
             await ctx.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             return TypedResults.NoContent();
         }).AllowAnonymous();
+        auth.MapApiKeyEndpoints();
         auth.MapGet("/me", async (ICurrentUser me, AppDbContext db) =>
             await db.Set<User>().AsNoTracking().Where(u => u.Id == me.Id).Select(u => new UserDto(u.Id, u.Email, u.DisplayName)).SingleOrDefaultAsync() is { } u
                 ? (Results<Ok<UserDto>, ProblemHttpResult>)TypedResults.Ok(u) : Problems.Unauthorized());

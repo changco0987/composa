@@ -36,6 +36,12 @@ export const api = {
     me: () => get<T.UserDto>("/auth/me"),
     searchUsers: (query: string) => get<T.UserDto[]>(`/users?query=${encodeURIComponent(query)}`),
   },
+  apiKeys: {
+    list: () => get<T.ApiKeyDto[]>("/auth/api-keys"),
+    create: (b: { name: string; scope: T.ApiKeyScope; expiresInDays: number }) => send<T.ApiKeySecret>("POST", "/auth/api-keys", b),
+    rotate: (keyId: string, graceHours: number) => send<T.ApiKeySecret>("POST", `/auth/api-keys/${keyId}/rotate`, { graceHours }),
+    revoke: (keyId: string) => send<void>("DELETE", `/auth/api-keys/${keyId}`),
+  },
   designSystems: {
     list: (scope: "mine" | "shared") => get<T.DesignSystemSummary[]>(`/design-systems?scope=${scope}`),
     create: (b: { name: string; description?: string }) => send<T.DesignSystemSummary>("POST", "/design-systems", b),
