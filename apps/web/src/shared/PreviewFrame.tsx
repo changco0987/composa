@@ -12,5 +12,5 @@ export function buildSrcdoc(doc: TokenDocument, styles: string, previewHtml: str
 /** Security boundary: empty sandbox (no scripts, no same-origin) plus CSP inside the document. */
 export function PreviewFrame({ doc, styles, previewHtml, height, title }: { doc: TokenDocument; styles: string; previewHtml: string; height: number; title: string }) {
   const srcDoc = useMemo(() => buildSrcdoc(doc, styles, previewHtml), [doc, styles, previewHtml]);
-  return <iframe title={title} sandbox="" srcDoc={srcDoc} style={{ height }} className="w-full rounded-lg border border-neutral-200 bg-white" />;
+  return <iframe title={title} sandbox="" srcDoc={srcDoc} style={{ height }} className="w-full rounded-xl border border-neutral-200 bg-white" />;
 }

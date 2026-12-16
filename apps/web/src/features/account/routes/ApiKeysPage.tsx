@@ -30,7 +30,7 @@ function CopyBlock({ label, text, multiline }: { label: string; text: string; mu
         <Button variant="ghost" aria-label={`Copy ${label}`} onClick={() => copy(text, label)}><Copy size={14} />Copy</Button>
       </div>
       {multiline
-        ? <pre className="overflow-x-auto rounded-lg border border-neutral-200 bg-neutral-50 p-2 text-xs">{text}</pre>
+        ? <pre className="overflow-x-auto rounded-xl border border-neutral-200 bg-neutral-50 p-3 text-xs">{text}</pre>
         : <Input readOnly aria-label={label} value={text} onFocus={(e) => e.currentTarget.select()} className="font-mono text-xs" />}
     </div>
   );
@@ -39,8 +39,8 @@ function CopyBlock({ label, text, multiline }: { label: string; text: string; mu
 function NewSecret({ secret, onDone }: { secret: ApiKeySecret; onDone: () => void }) {
   const s = connectSnippets(secret.token);
   return (
-    <Card className="mb-4 border-amber-400">
-      <h2 className="mb-1 font-semibold">Copy your key now</h2>
+    <Card className="mb-4 animate-in border-brand">
+      <h2 className="mb-1 text-lg font-semibold">Copy your key now</h2>
       <p className="mb-3 text-sm text-neutral-600">This is the only time Composa shows “{secret.key.name}”. It is stored as a hash, so it can't be shown again. Treat it like a password.</p>
       <CopyBlock label="API key" text={secret.token} />
       <CopyBlock label="Claude Code command" text={s.claudeCode} />
@@ -57,7 +57,7 @@ function CreateKey({ onCreated }: { onCreated: (s: ApiKeySecret) => void }) {
   const [days, setDays] = useState(90);
   return (
     <Card className="mb-4">
-      <h2 className="mb-2 font-semibold">New key</h2>
+      <h2 className="mb-3 text-lg font-semibold">New key</h2>
       <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => {
         e.preventDefault();
         create.mutate({ name: name.trim(), scope, expiresInDays: days }, { onSuccess: (s) => { setName(""); onCreated(s); } });
@@ -106,21 +106,21 @@ export function ApiKeysPage() {
       {secret && <NewSecret secret={secret} onDone={() => setSecret(null)} />}
       <CreateKey onCreated={setSecret} />
       <Card>
-        <h2 className="mb-2 font-semibold">Your keys</h2>
+        <h2 className="mb-3 text-lg font-semibold">Your keys</h2>
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="rtable w-full text-sm">
             <thead><tr className="text-left text-xs text-neutral-500"><th className="py-1">Name</th><th>Key</th><th>Access</th><th>Expires</th><th>Last used</th><th><span className="sr-only">Actions</span></th></tr></thead>
             <tbody>
               {keys.data!.map((k) => {
                 const expired = new Date(k.expiresAt).getTime() <= now;
                 return (
                   <tr key={k.id} className="border-t border-neutral-200">
-                    <td className="py-1.5">{k.name}{k.rotatedAt && !expired && <> <Badge tone="amber">Replaced</Badge></>}</td>
-                    <td className="font-mono text-xs">cmp_…{k.last4}</td>
-                    <td><Badge tone={k.scope === "read" ? "blue" : "neutral"}>{k.scope === "read" ? "Read-only" : "Full"}</Badge></td>
-                    <td>{expired ? <Badge tone="red">Expired</Badge> : date(k.expiresAt)}</td>
-                    <td>{k.lastUsedAt ? date(k.lastUsedAt) : "Never"}</td>
-                    <td className="whitespace-nowrap text-right">
+                    <td className="py-2 font-medium" data-label="Name">{k.name}{k.rotatedAt && !expired && <> <Badge tone="amber">Replaced</Badge></>}</td>
+                    <td className="py-2 font-mono text-xs" data-label="Key">cmp_…{k.last4}</td>
+                    <td className="py-2" data-label="Access"><Badge tone={k.scope === "read" ? "blue" : "neutral"}>{k.scope === "read" ? "Read-only" : "Full"}</Badge></td>
+                    <td className="py-2" data-label="Expires">{expired ? <Badge tone="red">Expired</Badge> : date(k.expiresAt)}</td>
+                    <td className="py-2" data-label="Last used">{k.lastUsedAt ? date(k.lastUsedAt) : "Never"}</td>
+                    <td className="whitespace-nowrap py-2 text-right">
                       {!expired && !k.rotatedAt && <Button variant="ghost" aria-label={`Rotate ${k.name}`} onClick={() => setRotating(k)}><RefreshCw size={14} /></Button>}
                       <Button variant="ghost" aria-label={`Revoke ${k.name}`} onClick={() => setRevoking(k)}><Trash2 size={14} /></Button>
                     </td>

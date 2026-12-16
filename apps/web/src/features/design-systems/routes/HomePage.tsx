@@ -8,12 +8,12 @@ import { CreateDialog, ImportDialog } from "../components/dialogs.tsx";
 function Section({ title, scope }: { title: string; scope: "mine" | "shared" }) {
   const q = useDesignSystems(scope);
   return (
-    <section aria-label={title} className="mb-8">
-      <h2 className="mb-2 text-lg font-semibold">{title}</h2>
+    <section aria-label={title} className="mb-10">
+      <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-neutral-500">{title}</h2>
       {q.isLoading ? <Loading /> : q.error ? <ErrorBox error={q.error} /> : q.data!.length === 0 ? (
         <p className="text-sm text-neutral-500">{scope === "mine" ? "You have no design systems yet." : "Nothing has been shared with you."}</p>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{q.data!.map((d) => <DesignSystemCard key={d.id} ds={d} />)}</div>
+        <div className="stagger grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{q.data!.map((d) => <DesignSystemCard key={d.id} ds={d} />)}</div>
       )}
     </section>
   );

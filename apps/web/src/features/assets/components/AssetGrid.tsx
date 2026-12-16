@@ -12,10 +12,10 @@ export function AssetGrid<A extends AssetView>({ assets, urlFor, onDelete }: { a
     <div className="space-y-6">
       {[...groups].map(([group, items]) => (
         <section key={group} aria-label={group}>
-          <h2 className="mb-2 text-lg font-semibold">{group}</h2>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-6">
+          <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-neutral-500">{group}</h2>
+          <div className="stagger grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
             {items.map((a) => (
-              <Card key={a.sha256 + a.fileName} className="flex flex-col items-center gap-2 p-3">
+              <Card key={a.sha256 + a.fileName} className="lift flex flex-col items-center gap-2 p-3 sm:p-3">
                 {a.contentType.startsWith("image/")
                   ? <img src={urlFor(a)} alt={a.fileName} className="h-24 w-full object-contain" />
                   : <div className="flex h-24 w-full items-center justify-center text-sm text-neutral-500">{a.contentType}</div>}

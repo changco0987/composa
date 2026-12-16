@@ -7,7 +7,7 @@ import { useUnsavedGuard } from "../../../shared/useUnsavedGuard.ts";
 import { ColorTable, RadiusTable, ShadowTable, SpacingTable, type Check, type Patch } from "./TokenTables.tsx";
 import { TypeEditor } from "./TypeEditor.tsx";
 
-const tab = "px-3 py-1.5 text-sm border-b-2 border-transparent data-[state=active]:border-accent data-[state=active]:font-semibold disabled:opacity-40";
+const tab = "h-11 shrink-0 border-b-2 border-transparent px-3 text-sm font-medium text-neutral-600 transition-colors hover:text-neutral-900 data-[state=active]:border-brand data-[state=active]:text-neutral-900 disabled:opacity-40";
 
 /** Mount with `key={version}` so a successful save / reload resets the buffer. */
 export function TokensEditor({ doc, readOnly = false, onSave, saving }: { doc: TokenDocument; readOnly?: boolean; onSave?: (d: TokenDocument) => void; saving?: boolean }) {
@@ -56,17 +56,17 @@ export function TokensEditor({ doc, readOnly = false, onSave, saving }: { doc: T
 
   return (
     <div>
-      <div className="mb-3 flex items-center gap-3">
+      <div className="mb-4 flex flex-wrap items-center gap-3">
         {!readOnly && <Button variant="primary" disabled={!dirty || (tabValue === "raw" && rawBroken) || saving} onClick={save}>Save</Button>}
         {dirty && !readOnly && <Badge tone="amber">Unsaved changes</Badge>}
       </div>
       {shown.length > 0 && (
-        <ul role="alert" aria-label="Validation errors" className="mb-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+        <ul role="alert" aria-label="Validation errors" className="mb-4 animate-fade space-y-1 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
           {shown.map((i, n) => <li key={n}>{i.path && <strong className="font-semibold">{describeIssuePath(i.path, tabValue === "raw" ? undefined : draft)}: </strong>}{i.message}</li>)}
         </ul>
       )}
       <Tabs.Root value={tabValue} onValueChange={changeTab}>
-        <Tabs.List aria-label="Token sections" className="mb-3 flex border-b border-neutral-200">
+        <Tabs.List aria-label="Token sections" className="-mx-4 mb-4 flex overflow-x-auto border-b border-neutral-200 px-4 [scrollbar-width:none] sm:mx-0 sm:px-0">
           <Tabs.Trigger className={tab} value="color" disabled={rawBroken && tabValue === "raw"}>Colors</Tabs.Trigger>
           <Tabs.Trigger className={tab} value="type" disabled={rawBroken && tabValue === "raw"}>Typography</Tabs.Trigger>
           <Tabs.Trigger className={tab} value="spacing" disabled={rawBroken && tabValue === "raw"}>Spacing</Tabs.Trigger>
@@ -79,7 +79,7 @@ export function TokensEditor({ doc, readOnly = false, onSave, saving }: { doc: T
         <Tabs.Content value="spacing"><SpacingTable doc={draft} readOnly={readOnly} patch={patch} check={check} /></Tabs.Content>
         <Tabs.Content value="radius"><RadiusTable doc={draft} readOnly={readOnly} patch={patch} check={check} /></Tabs.Content>
         <Tabs.Content value="shadow"><ShadowTable doc={draft} readOnly={readOnly} patch={patch} check={check} /></Tabs.Content>
-        <Tabs.Content value="raw"><CodeEditor label="Raw token JSON" language="json" value={raw} onChange={onRaw} height={520} /></Tabs.Content>
+        <Tabs.Content value="raw"><CodeEditor label="Raw token JSON" language="json" value={raw} onChange={onRaw} height="min(520px, 70dvh)" /></Tabs.Content>
       </Tabs.Root>
     </div>
   );

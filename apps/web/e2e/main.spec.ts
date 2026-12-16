@@ -161,3 +161,36 @@ test("API keys: create, connect over MCP, rotate, revoke", async ({ page }) => {
   expect((await mcp(rotated)).status()).toBe(401);
   expect(errors).toEqual([]);
 });
+
+test("phone layout: menu, section tabs, no sideways scrolling", async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
+  const page = await ctx.newPage();
+  const errors: string[] = [];
+  watchErrors(page, errors);
+  const stamp = Date.now();
+  await register(page, `Phone ${stamp}`, `p-${stamp}@example.com`);
+  const noOverflow = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+
+  // Account actions live behind the menu button below 768px.
+  await expect(page.getByRole("button", { name: "Sign out", exact: true })).toBeHidden();
+  await page.getByRole("button", { name: "Open menu", exact: true }).click();
+  await expect(page.getByRole("navigation", { name: "Account" }).getByRole("link", { name: "API keys" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("navigation", { name: "Account" })).toBeHidden();
+  await noOverflow();
+
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await page.getByLabel("Zip file", { exact: true }).setInputFiles({ name: "workify.zip", mimeType: "application/zip", buffer: await buildZip() });
+  await page.getByRole("dialog").getByRole("button", { name: "Import", exact: true }).click();
+  await expect(page).toHaveURL(/\/ds\/[0-9a-f-]+\/tokens/);
+  await noOverflow();
+
+  const sections = page.getByRole("navigation", { name: "Design system sections" });
+  for (const s of ["Components", "Docs", "Assets", "Releases", "Sharing", "Settings"]) {
+    await sections.getByRole("link", { name: s, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/${s.toLowerCase()}$`));
+    await noOverflow();
+  }
+  expect(errors).toEqual([]);
+  await ctx.close();
+});
