@@ -1,4 +1,4 @@
-import type { DesignSystemSummary } from "@composa/api-client";
+import type { DesignSystemSummary, ListScope } from "@composa/api-client";
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type Announcements, type DragEndEvent } from "@dnd-kit/core";
 import { arrayMove, rectSortingStrategy, SortableContext, sortableKeyboardCoordinates, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -9,7 +9,12 @@ import { useDesignSystems, useSaveOrder } from "../api/queries.ts";
 import { DesignSystemCard } from "../components/DesignSystemCard.tsx";
 import { CreateDialog, ImportDialog } from "../components/dialogs.tsx";
 
-type Scope = "mine" | "shared";
+type Scope = ListScope;
+const EMPTY: Record<Scope, string> = {
+  mine: "You have no design systems yet.",
+  shared: "Nothing has been shared with you.",
+  public: "No one has opened a design system to everyone yet.",
+};
 const SORTS = {
   custom: "Custom order",
   updated: "Recently updated",
@@ -60,7 +65,7 @@ function SortableCard({ ds }: { ds: DesignSystemSummary }) {
   );
 }
 
-function Section({ title, scope }: { title: string; scope: Scope }) {
+function Section({ title, scope, note }: { title: string; scope: Scope; note?: string }) {
   const q = useDesignSystems(scope);
   const save = useSaveOrder(scope);
   const [sort, setSort] = useSortPref(scope);
@@ -86,7 +91,10 @@ function Section({ title, scope }: { title: string; scope: Scope }) {
   return (
     <section aria-label={title} className="mb-10">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-neutral-500">{title}</h2>
+        <div>
+          <h2 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-neutral-500">{title}</h2>
+          {note && <p className="mt-1 text-xs text-neutral-500">{note}</p>}
+        </div>
         {!empty && q.data && (
           <label className="flex items-center gap-2 text-xs text-neutral-500">Sort
             <Select aria-label={`Sort ${title}`} className="h-9 w-44 text-sm" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
@@ -96,7 +104,7 @@ function Section({ title, scope }: { title: string; scope: Scope }) {
         )}
       </div>
       {q.isLoading ? <Loading /> : q.error ? <ErrorBox error={q.error} /> : empty ? (
-        <p className="text-sm text-neutral-500">{scope === "mine" ? "You have no design systems yet." : "Nothing has been shared with you."}</p>
+        <p className="text-sm text-neutral-500">{EMPTY[scope]}</p>
       ) : sort === "custom" && list.length > 1 ? (
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd} accessibility={{ announcements, screenReaderInstructions: { draggable: "To reorder, press Space or Enter, use the arrow keys to move, then press Space or Enter again to drop, or Escape to cancel." } }}>
           <SortableContext items={list.map((d) => d.id)} strategy={rectSortingStrategy}>
@@ -125,6 +133,7 @@ export function HomePage() {
       </>}>Design systems</PageTitle>
       <Section title="My design systems" scope="mine" />
       <Section title="Shared with me" scope="shared" />
+      <Section title="Public design systems" scope="public" note="Opened to every signed-in user by their owners. You can view published versions and make your own copy." />
       <CreateDialog open={dlg === "create"} onOpenChange={(o) => !o && setDlg(null)} />
       <ImportDialog open={dlg === "import"} onOpenChange={(o) => !o && setDlg(null)} />
     </div>

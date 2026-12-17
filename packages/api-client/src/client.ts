@@ -52,11 +52,23 @@ export const api = {
     revoke: (keyId: string) => send<void>("DELETE", `/auth/api-keys/${keyId}`),
   },
   designSystems: {
-    list: (scope: "mine" | "shared") => get<T.DesignSystemSummary[]>(`/design-systems?scope=${scope}`),
+    list: (scope: T.ListScope) => get<T.DesignSystemSummary[]>(`/design-systems?scope=${scope}`),
     create: (b: { name: string; description?: string }) => send<T.DesignSystemSummary>("POST", "/design-systems", b),
     /** Saves the caller's own custom order for one home-page list (ids in display order). */
     saveOrder: (ids: string[]) => send<void>("PUT", "/design-systems/order", { ids }),
-    import: (file: File) => { const f = new FormData(); f.append("file", file); return request<T.DesignSystemSummary>("POST", "/design-systems/import", undefined, f); },
+    import: (file: File, name?: string) => {
+      const f = new FormData(); f.append("file", file); if (name) f.append("name", name);
+      return request<T.DesignSystemSummary>("POST", "/design-systems/import", undefined, f);
+    },
+    /** What a zip would import, without creating anything. */
+    importPreview: (file: File) => { const f = new FormData(); f.append("file", file); return request<T.ImportPreview>("POST", "/design-systems/import/preview", undefined, f); },
+    /** Replaces this design system's whole draft with the zip's content; 409 if the draft changed after `draftChangedAt` (its updatedAt when previewed). */
+    importIntoDraft: (id: string, file: File, draftChangedAt?: string) => {
+      const f = new FormData(); f.append("file", file); if (draftChangedAt) f.append("draftChangedAt", draftChangedAt);
+      return request<void>("POST", `${ds(id)}/draft/import`, undefined, f);
+    },
+    /** A new design system owned by you, from the draft (editors) or a release. */
+    copy: (id: string, b: { name?: string; release?: number }) => send<T.DesignSystemSummary>("POST", `${ds(id)}/copy`, b),
     get: (id: string) => get<T.DesignSystemSummary>(ds(id)),
     update: (id: string, b: { name: string; description: string; version: number }) => send<T.DesignSystemSummary>("PATCH", ds(id), b),
     setVisibility: (id: string, visibility: T.Visibility) => send<T.DesignSystemSummary>("PUT", `${ds(id)}/visibility`, { visibility }),

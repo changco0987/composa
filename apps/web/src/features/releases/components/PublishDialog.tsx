@@ -1,5 +1,5 @@
 import { api } from "@composa/api-client";
-import { countChanges, diffSnapshots, DIFF_SECTIONS, summarizeDiff, type Diff, type SnapshotDiff } from "@composa/schemas";
+import { countChanges, diffSnapshots, summarizeDiff } from "@composa/schemas";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
@@ -7,33 +7,12 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { useReleases } from "../../../shared/api/hooks.ts";
 import { k } from "../../../shared/api/keys.ts";
+import { ChangeList } from "../../../shared/ChangeList.tsx";
 import { toast } from "../../../shared/toast.tsx";
 import { Button, ErrorBox, Field, Loading, Modal, Textarea } from "../../../shared/ui.tsx";
 import { usePublish } from "../api/queries.ts";
 
 const schema = z.object({ notes: z.string().trim().min(1, "Release notes are required").max(5000) });
-
-const KINDS = [["added", "+", "text-green-700", "Added"], ["changed", "~", "text-amber-700", "Changed"], ["removed", "−", "text-red-700", "Removed"]] as const;
-
-const hasChanges = (d: Diff) => d.added.length + d.changed.length + d.removed.length > 0;
-
-/** What publishing would add to the latest release, section by section. */
-function ChangeList({ diff }: { diff: SnapshotDiff }) {
-  return (
-    <div className="max-h-56 space-y-3 overflow-auto rounded-xl border border-neutral-200 bg-neutral-50 p-3 text-sm" aria-label="Changes since the last release" role="region" tabIndex={0}>
-      {DIFF_SECTIONS.filter(([key]) => hasChanges(diff[key])).map(([key, label]) => (
-        <div key={key}>
-          <h3 className="mb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-neutral-500">{label}</h3>
-          <ul className="space-y-0.5">
-            {KINDS.flatMap(([kind, sign, cls, word]) => diff[key][kind].map((name) => (
-              <li key={kind + name} className="flex gap-2"><span aria-hidden className={`w-3 font-mono font-semibold ${cls}`}>{sign}</span><span className="sr-only">{word}: </span><span className="break-all">{name}</span></li>
-            )))}
-          </ul>
-        </div>
-      ))}
-    </div>
-  );
-}
 
 export function PublishDialog({ id, open, onOpenChange }: { id: string; open: boolean; onOpenChange: (o: boolean) => void }) {
   const publish = usePublish(id);
