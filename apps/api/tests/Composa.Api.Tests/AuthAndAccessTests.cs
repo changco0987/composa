@@ -117,6 +117,9 @@ public class AuthAndAccessTests(ApiFixture api)
         const HttpStatusCode Ok = HttpStatusCode.OK, Forbidden = HttpStatusCode.Forbidden;
         Assert.Equal([Forbidden, Forbidden, Ok, Forbidden, Forbidden], await Run(reader));
         Assert.Equal([Forbidden, Forbidden, Ok, Forbidden, Forbidden], await Run(viewer));
+        // Members see who else is in; a reader of an open design system doesn't.
+        Assert.Equal(Ok, await viewer.StatusAsync(HttpMethod.Get, Url(ds, "/members")));
+        Assert.Equal(Forbidden, await reader.StatusAsync(HttpMethod.Get, Url(ds, "/members")));
         Assert.Equal([Ok, Ok, Ok, Forbidden, Forbidden], await Run(editor));
         Assert.Equal(HttpStatusCode.OK, await reader.StatusAsync(HttpMethod.Get, Url(ds)));
         Assert.Equal("reader", (string)(await reader.GetJsonAsync(Url(ds)))["myRole"]!);
