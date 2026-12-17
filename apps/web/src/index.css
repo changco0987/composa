@@ -153,6 +153,7 @@ code, kbd, pre, samp { font-family: var(--font-mono); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; animation-delay: 0ms !important; transition-duration: 0.01ms !important; }
 }
+.reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; animation-delay: 0ms !important; transition-duration: 0.01ms !important; }
 
 .md h1 { @apply text-[26px] leading-tight font-normal tracking-tight mt-6 mb-3; }
 .md h2 { @apply text-[22px] leading-snug font-normal tracking-tight mt-6 mb-2; }

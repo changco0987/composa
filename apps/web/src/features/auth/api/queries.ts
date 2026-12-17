@@ -1,14 +1,8 @@
-import { api, ApiError } from "@composa/api-client";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "@composa/api-client";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { k } from "../../../shared/api/keys.ts";
 
-export function useMe() {
-  return useQuery({
-    queryKey: k.me,
-    queryFn: async () => { try { return await api.auth.me(); } catch (e) { if (e instanceof ApiError && e.status === 401) return null; throw e; } },
-    staleTime: 60_000,
-  });
-}
+export { useMe } from "../../../shared/api/hooks.ts";
 
 export function useAuthMutation(kind: "login" | "register") {
   const qc = useQueryClient();

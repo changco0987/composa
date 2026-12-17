@@ -79,6 +79,7 @@ jobs:
     env:
       ConnectionStrings__Default: Server=127.0.0.1;Port=3306;Database=composa_e2e;User=root;Password=root
       Database__MigrateOnStartup: "true"
+      RateLimit__AuthPerMinute: "1000" # the suite registers more accounts per minute than the production sign-in limit allows
       E2E_PREVIEW: "1"
     steps:
       - uses: actions/checkout@v7

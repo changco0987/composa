@@ -7,9 +7,11 @@ public interface ICurrentUser
     string DisplayName { get; }
 }
 
-public sealed record UserInfo(Guid Id, string Email, string DisplayName);
+public sealed record UserInfo(Guid Id, string Email, string DisplayName, long? AvatarVersion = null, bool ShowPresence = true);
 
 public interface IUserDirectory
 {
     Task<Dictionary<Guid, UserInfo>> GetUsersAsync(IEnumerable<Guid> ids, CancellationToken ct = default);
+    /// <summary>Inside a transaction: share-locks the user's row until commit, so the account can't be deleted meanwhile. False if it no longer exists.</summary>
+    Task<bool> LockAsync(Guid userId, CancellationToken ct = default);
 }

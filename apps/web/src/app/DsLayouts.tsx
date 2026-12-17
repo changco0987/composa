@@ -4,7 +4,7 @@ import * as Menu from "@radix-ui/react-dropdown-menu";
 import { Download } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, Navigate, Outlet, useLocation, useParams } from "react-router";
-import { StatusBadges } from "../features/design-systems/index.ts";
+import { PresenceStack, StatusBadges } from "../features/design-systems/index.ts";
 import { PublishDialog } from "../features/releases/index.ts";
 import { useDesignSystem, useDraftTokens } from "../shared/api/hooks.ts";
 import { downloadText } from "../shared/download.ts";
@@ -33,12 +33,16 @@ function Sections({ label, links }: { label: string; links: string[][] }) {
   );
 }
 
-function DsHeader({ title, badges, actions }: { title: string; badges: ReactNode; actions: ReactNode }) {
+/** Section name for presence: the path part after /ds/:id ("tokens", "components", …), or "release" in a release view. */
+const sectionOf = (path: string) => { const p = path.split("/")[3]; return p === "v" ? "release" : p || null; };
+
+function DsHeader({ id, title, badges, actions }: { id: string; title: string; badges: ReactNode; actions: ReactNode }) {
+  const { pathname } = useLocation();
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4 sm:mb-8">
       <div className="min-w-0">
         <h1 className="display break-words text-[26px] leading-tight sm:text-[36px]">{title}</h1>
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">{badges}</div>
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">{badges}<span className="ml-2"><PresenceStack id={id} section={sectionOf(pathname)} /></span></div>
       </div>
       <div className="flex flex-wrap gap-2">{actions}</div>
     </div>
@@ -91,7 +95,7 @@ export function WorkspaceLayout() {
   const links = [["tokens", "Tokens"], ["components", "Components"], ["docs", "Docs"], ["assets", "Assets"], ["releases", "Releases"], ...(ds.myRole === "owner" ? [["sharing", "Sharing"]] : []), ["settings", "Settings"]];
   return (
     <div>
-      <DsHeader title={ds.name} badges={<StatusBadges ds={ds} />} actions={<>
+      <DsHeader id={id} title={ds.name} badges={<StatusBadges ds={ds} />} actions={<>
         <ExportMenu id={id} name={ds.name} />
         <Button variant="primary" onClick={() => setPublishing(true)}>Publish</Button>
       </>} />
@@ -106,7 +110,7 @@ export function ReleaseLayout() {
   const ds = useDesignSystem(id).data!;
   return (
     <div>
-      <DsHeader title={ds.name} badges={<span className="rounded-full bg-green-100 px-2.5 py-1 text-xs font-medium text-green-900">v{n} (read-only)</span>} actions={<>
+      <DsHeader id={id} title={ds.name} badges={<span className="rounded-full bg-green-100 px-2.5 py-1 text-xs font-medium text-green-900">v{n} (read-only)</span>} actions={<>
         {canEdit(ds) && <Link to={`/ds/${id}`}><Button>Back to draft</Button></Link>}
         <a href={api.releases.exportUrl(id, Number(n))} download><Button><Download size={14} />Download zip</Button></a>
       </>} />

@@ -344,6 +344,9 @@ namespace Composa.Api.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("char(36)");
 
+                    b.Property<long?>("AvatarVersion")
+                        .HasColumnType("bigint");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
@@ -368,12 +371,39 @@ namespace Composa.Api.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("varchar(500)");
 
+                    b.Property<int>("SessionVersion")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("ShowPresence")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(true);
+
                     b.HasKey("Id");
 
                     b.HasIndex("Email")
                         .IsUnique();
 
                     b.ToTable("Users", (string)null);
+                });
+
+            modelBuilder.Entity("Composa.Api.Modules.Identity.UserAvatar", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<byte[]>("Data")
+                        .IsRequired()
+                        .HasColumnType("longblob");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("UserAvatars", (string)null);
                 });
 
             modelBuilder.Entity("Composa.Api.Modules.Releases.ReleaseVersion", b =>
@@ -502,6 +532,15 @@ namespace Composa.Api.Migrations
                 });
 
             modelBuilder.Entity("Composa.Api.Modules.Identity.ApiKey", b =>
+                {
+                    b.HasOne("Composa.Api.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Composa.Api.Modules.Identity.UserAvatar", b =>
                 {
                     b.HasOne("Composa.Api.Modules.Identity.User", null)
                         .WithMany()
