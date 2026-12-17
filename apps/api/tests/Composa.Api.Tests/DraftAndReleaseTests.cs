@@ -114,6 +114,10 @@ public class DraftAndReleaseTests(ApiFixture api)
         var copy = await Import(u, zip);
         Assert.True(JsonExt.Same(release1["snapshot"], await u.GetJsonAsync(Url(copy, "/draft/snapshot"))), "export then import must give the same snapshot");
 
+        // The restored draft equals v1, so there is nothing to publish until something changes.
+        Assert.Equal(HttpStatusCode.Conflict, await u.StatusAsync(HttpMethod.Post, Url(ds, "/releases"), new { notes = "same as v1" }));
+        styles = await u.GetJsonAsync(Url(ds, "/draft/styles"));
+        Assert.Equal(HttpStatusCode.OK, await u.StatusAsync(HttpMethod.Put, Url(ds, "/draft/styles"), new { css = "/* v2 */", version = (int)styles["version"]! }));
         var second = await u.Http.PostAsJsonAsync(Url(ds, "/releases"), new { notes = "second" });
         Assert.Equal(2, (int)(await second.Content.ReadFromJsonAsync<JsonNode>())!["number"]!);
         Assert.Equal(HttpStatusCode.BadRequest, await u.StatusAsync(HttpMethod.Post, Url(ds, "/releases"), new { notes = " " }));

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { contrastRatio, describeIssuePath, diffSnapshots, parseColor, toTailwindTheme, tokensToCss, validateTokenDocument, type Snapshot, type TokenDocument } from "./index.ts";
+import { contrastRatio, countChanges, describeIssuePath, diffSnapshots, summarizeDiff, parseColor, toTailwindTheme, tokensToCss, validateTokenDocument, type Snapshot, type TokenDocument } from "./index.ts";
 
 const fixture = JSON.parse(
   readFileSync(new URL("../../../apps/api/tests/Composa.Api.Tests/Fixtures/workify/tokens.json", import.meta.url), "utf8"),
@@ -80,5 +80,31 @@ describe("diffSnapshots", () => {
     expect(d.tokens).toEqual({ added: ["c"], removed: ["b"], changed: ["a"] });
     expect(d.components.removed).toEqual(["Btn"]);
     expect(d.docs).toEqual({ added: ["n"], removed: [], changed: [] });
+  });
+  it("covers details, shared styles and assets, and summarises for release notes", () => {
+    const asset = { group: "logos", fileName: "a.svg", contentType: "image/svg+xml", size: 1, sha256: "aa" };
+    const a: Snapshot = { ...base, assets: [asset] };
+    const b: Snapshot = { ...base, name: "y", styles: ".x{}", assets: [{ ...asset, sha256: "bb" }, { ...asset, fileName: "b.png" }] };
+    const d = diffSnapshots(a, b);
+    expect(d.details.changed).toEqual(["Name"]);
+    expect(d.styles.changed).toEqual(["Shared CSS"]);
+    expect(d.assets).toEqual({ added: ["logos/b.png"], removed: [], changed: ["logos/a.svg"] });
+    expect(countChanges(d)).toBe(4);
+    expect(summarizeDiff(d)).toBe("- Details: changed Name\n- Shared styles: changed Shared CSS\n- Assets: added logos/b.png; changed logos/a.svg");
+  });
+  it("shortens long lists in the summary", () => {
+    const many: Snapshot = { ...base, tokens: { color: { tokens: Array.from({ length: 400 }, (_, i) => ({ name: `color-token-number-${i}`, value: "#fff" })) } } };
+    const s = summarizeDiff(diffSnapshots(base, many));
+    expect(s).toMatch(/and 385 more; removed a, b$/);
+    expect(s.length).toBeLessThan(1000);
+  });
+  it("ignores key order (stored releases come back with keys reordered)", () => {
+    const reordered = { ...base, components: [{ previewHtml: "<b/>", readme: "", height: 100, group: "g", name: "Btn" }] } as Snapshot;
+    expect(countChanges(diffSnapshots(base, reordered))).toBe(0);
+  });
+  it("finds nothing between identical snapshots", () => {
+    const d = diffSnapshots(base, structuredClone(base));
+    expect(countChanges(d)).toBe(0);
+    expect(summarizeDiff(d)).toBe("");
   });
 });

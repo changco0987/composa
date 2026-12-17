@@ -12,7 +12,12 @@ namespace Composa.Api.Modules.Identity;
 
 public sealed record RegisterRequest(string Email, string DisplayName, string Password);
 public sealed record LoginRequest(string Email, string Password);
-public sealed record UserDto(Guid Id, string Email, string DisplayName);
+public sealed record UserDto(Guid Id, string Email, string DisplayName, long? AvatarVersion);
+/// <summary>The signed-in user, with their own settings.</summary>
+public sealed record MeDto(Guid Id, string Email, string DisplayName, long? AvatarVersion, bool ShowPresence)
+{
+    internal static MeDto From(User u) => new(u.Id, u.Email, u.DisplayName, u.AvatarVersion, u.ShowPresence);
+}
 
 public static partial class IdentityModule
 {
@@ -42,8 +47,10 @@ public static partial class IdentityModule
         }).AllowAnonymous();
         auth.MapApiKeyEndpoints();
         auth.MapGet("/me", async (ICurrentUser me, AppDbContext db) =>
-            await db.Set<User>().AsNoTracking().Where(u => u.Id == me.Id).Select(u => new UserDto(u.Id, u.Email, u.DisplayName)).SingleOrDefaultAsync() is { } u
-                ? (Results<Ok<UserDto>, ProblemHttpResult>)TypedResults.Ok(u) : Problems.Unauthorized());
+            await db.Set<User>().AsNoTracking().SingleOrDefaultAsync(u => u.Id == me.Id) is { } u
+                ? (Results<Ok<MeDto>, ProblemHttpResult>)TypedResults.Ok(MeDto.From(u)) : Problems.Unauthorized());
+        auth.MapAccountEndpoints();
+        api.MapGet("/users/{userId:guid}/avatar", Avatar).WithTags("Auth").Produces<byte[]>(200, "image/png").ProducesProblem(404);
 
         api.MapGet("/users", async (string? query, ICurrentUser me, AppDbContext db) =>
         {
@@ -52,12 +59,12 @@ public static partial class IdentityModule
             var like = "%" + q.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
             var rows = await db.Set<User>().AsNoTracking()
                 .Where(u => u.Id != me.Id && (EF.Functions.Like(u.Email, like) || EF.Functions.Like(u.DisplayName, like)))
-                .OrderBy(u => u.DisplayName).Take(10).Select(u => new UserDto(u.Id, u.Email, u.DisplayName)).ToArrayAsync();
+                .OrderBy(u => u.DisplayName).Take(10).Select(u => new UserDto(u.Id, u.Email, u.DisplayName, u.AvatarVersion)).ToArrayAsync();
             return TypedResults.Ok(rows);
         }).WithTags("Auth");
     }
 
-    private static async Task<Results<Ok<UserDto>, ProblemHttpResult>> Register(RegisterRequest req, HttpContext ctx, AppDbContext db, IPasswordHasher<User> hasher)
+    private static async Task<Results<Ok<MeDto>, ProblemHttpResult>> Register(RegisterRequest req, HttpContext ctx, AppDbContext db, IPasswordHasher<User> hasher)
     {
         var errors = new List<string>();
         var email = (req.Email ?? "").Trim().ToLowerInvariant();
@@ -74,10 +81,10 @@ public static partial class IdentityModule
         try { await db.SaveChangesAsync(); }
         catch (DbUpdateException ex) when (Problems.IsUniqueViolation(ex)) { return Problems.Conflict("Email taken", "An account with this email already exists."); }
         await SignIn(ctx, user);
-        return TypedResults.Ok(new UserDto(user.Id, user.Email, user.DisplayName));
+        return TypedResults.Ok(MeDto.From(user));
     }
 
-    private static async Task<Results<Ok<UserDto>, ProblemHttpResult>> Login(LoginRequest req, HttpContext ctx, AppDbContext db, IPasswordHasher<User> hasher)
+    private static async Task<Results<Ok<MeDto>, ProblemHttpResult>> Login(LoginRequest req, HttpContext ctx, AppDbContext db, IPasswordHasher<User> hasher)
     {
         var email = (req.Email ?? "").Trim().ToLowerInvariant();
         var user = await db.Set<User>().SingleOrDefaultAsync(u => u.Email == email);
@@ -110,13 +117,15 @@ public static partial class IdentityModule
             await db.SaveChangesAsync();
         }
         await SignIn(ctx, user);
-        return TypedResults.Ok(new UserDto(user.Id, user.Email, user.DisplayName));
+        return TypedResults.Ok(MeDto.From(user));
     }
 
-    private static Task SignIn(HttpContext ctx, User u) =>
+    internal const string SessionClaim = "composa:sv";
+
+    internal static Task SignIn(HttpContext ctx, User u) =>
         ctx.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme,
             new ClaimsPrincipal(new ClaimsIdentity(
-                [new Claim(ClaimTypes.NameIdentifier, u.Id.ToString()), new Claim(ClaimTypes.Name, u.DisplayName)],
+                [new Claim(ClaimTypes.NameIdentifier, u.Id.ToString()), new Claim(ClaimTypes.Name, u.DisplayName), new Claim(SessionClaim, u.SessionVersion.ToString())],
                 CookieAuthenticationDefaults.AuthenticationScheme)),
             new AuthenticationProperties { IsPersistent = true });
 }
@@ -129,10 +138,13 @@ internal sealed class CurrentUser(IHttpContextAccessor http) : ICurrentUser
 
 internal sealed class UserDirectory(AppDbContext db) : IUserDirectory
 {
+    public async Task<bool> LockAsync(Guid userId, CancellationToken ct = default) =>
+        (await db.Database.SqlQuery<int>($"SELECT 1 AS Value FROM Users WHERE Id = {userId} FOR SHARE").ToListAsync(ct)).Count > 0;
+
     public async Task<Dictionary<Guid, UserInfo>> GetUsersAsync(IEnumerable<Guid> ids, CancellationToken ct = default)
     {
         var set = ids.Distinct().ToList();
         return await db.Set<User>().AsNoTracking().Where(u => set.Contains(u.Id))
-            .Select(u => new UserInfo(u.Id, u.Email, u.DisplayName)).ToDictionaryAsync(u => u.Id, ct);
+            .Select(u => new UserInfo(u.Id, u.Email, u.DisplayName, u.AvatarVersion, u.ShowPresence)).ToDictionaryAsync(u => u.Id, ct);
     }
 }

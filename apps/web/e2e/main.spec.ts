@@ -224,3 +224,116 @@ test("transfer ownership to a member", async ({ browser }) => {
   expect(errors).toEqual([]);
   await ctxB.close();
 });
+
+async function createDesignSystem(page: Page, name: string) {
+  await page.getByRole("button", { name: "New design system", exact: true }).click();
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(page).toHaveURL(/\/ds\/[0-9a-f-]+\/tokens$/);
+  return page.url().replace(/\/tokens$/, "");
+}
+
+test("publish lists the changes and refuses an unchanged draft", async ({ page }) => {
+  const errors: string[] = [];
+  watchErrors(page, errors);
+  const stamp = Date.now();
+  await register(page, `Publisher ${stamp}`, `pub-${stamp}@example.com`);
+  await createDesignSystem(page, `Changes ${stamp}`);
+
+  const dialog = page.getByRole("dialog");
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(dialog.getByText("This is the first release")).toBeVisible();
+  await dialog.getByLabel("Release notes", { exact: true }).fill("v1");
+  await dialog.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(page.getByText("Published v1").first()).toBeVisible();
+
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(dialog.getByText("No changes since v1.")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Publish", exact: true })).toBeDisabled();
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.getByLabel("Name", { exact: true }).fill(`Changes ${stamp} renamed`);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: `Changes ${stamp} renamed` })).toBeVisible();
+
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(dialog.getByText("1 change since v1:")).toBeVisible();
+  await expect(dialog.getByRole("region", { name: "Changes since the last release" })).toContainText("Name");
+  await expect(dialog.getByLabel("Release notes", { exact: true })).toHaveValue("- Details: changed Name");
+  await dialog.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(page.getByText("Published v2").first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("people with the same design system open see each other", async ({ browser }) => {
+  const stamp = Date.now();
+  const ctxA = await browser.newContext(), ctxB = await browser.newContext();
+  const a = await ctxA.newPage(), b = await ctxB.newPage();
+  await register(b, `Bea ${stamp}`, `bea-${stamp}@example.com`);
+  await register(a, `Al ${stamp}`, `al-${stamp}@example.com`);
+  const url = await createDesignSystem(a, `Together ${stamp}`);
+  await a.getByRole("link", { name: "Sharing", exact: true }).click();
+  await a.getByLabel("Role for new person", { exact: true }).selectOption("editor"); // viewers only see published versions
+  await a.getByLabel("Search by name or email", { exact: true }).fill(`Bea ${stamp}`);
+  await a.getByRole("button", { name: `Add Bea ${stamp}` }).click();
+  await expect(a.getByLabel(`Role of Bea ${stamp}`)).toHaveValue("editor");
+  await a.getByRole("link", { name: "Tokens", exact: true }).click();
+
+  await b.goto(`${url}/components`);
+  await expect(b.getByRole("group", { name: `Also here: Al ${stamp} (Tokens)` })).toBeVisible();
+  await a.reload(); // pings at once instead of waiting for the next 15 s beat
+  await expect(a.getByRole("group", { name: `Also here: Bea ${stamp} (Components)` })).toBeVisible();
+
+  await b.close(); // leaving says goodbye right away
+  await a.reload();
+  await expect(a.getByRole("group", { name: /^Also here/ })).toHaveCount(0);
+  await ctxA.close(); await ctxB.close();
+});
+
+// 8×8 orange PNG.
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP46seAFWEXHbQSAMrZUMH4iwsFAAAAAElFTkSuQmCC", "base64");
+
+test("account settings: picture, name, motion, sign out everywhere", async ({ browser }) => {
+  const errors: string[] = [];
+  const stamp = Date.now();
+  const email = `me-${stamp}@example.com`;
+  const page = await (await browser.newContext()).newPage();
+  watchErrors(page, errors);
+  await register(page, `Sam ${stamp}`, email);
+  const other = await (await browser.newContext()).newPage();
+  await other.goto("/login");
+  await other.getByLabel("Email", { exact: true }).fill(email);
+  await other.getByLabel("Password", { exact: true }).fill("Passw0rd!123");
+  await other.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(other.getByRole("heading", { name: "Design systems", exact: true })).toBeVisible();
+
+  await page.getByRole("link", { name: "Account settings" }).click();
+  const profile = page.getByRole("region", { name: "Profile" });
+  await profile.locator('input[type="file"]').setInputFiles({ name: "me.png", mimeType: "image/png", buffer: PNG });
+  await expect(page.getByText("Profile picture updated")).toBeVisible();
+  await expect(page.getByRole("banner").locator('img[src*="/avatar?v="]')).toBeVisible();
+
+  await profile.getByLabel("Display name", { exact: true }).fill(`Samantha ${stamp}`);
+  await profile.getByRole("button", { name: "Save name", exact: true }).click();
+  await expect(page.getByRole("banner")).toContainText(`Samantha ${stamp}`);
+
+  await page.getByRole("region", { name: "Appearance" }).getByLabel(/Reduce motion/).check();
+  await expect(page.locator("html")).toHaveClass(/reduce-motion/);
+
+  const pw = page.getByRole("region", { name: "Password" });
+  await pw.getByLabel("Current password", { exact: true }).fill("wrong-password");
+  await pw.getByLabel("New password", { exact: true }).fill("Another-pass-42");
+  await pw.getByLabel("Confirm new password", { exact: true }).fill("Another-pass-42");
+  await pw.getByRole("button", { name: "Change password", exact: true }).click();
+  await expect(pw.getByRole("alert")).toHaveText("Your current password is incorrect.");
+
+  await page.getByRole("button", { name: "Sign out everywhere else" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Sign out others", exact: true }).click();
+  await expect(page.getByText("Signed out everywhere else")).toBeVisible();
+  await other.reload();
+  await expect(other).toHaveURL(/\/login/);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Account settings" })).toBeVisible();
+  expect(errors).toEqual([]);
+});
