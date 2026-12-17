@@ -168,12 +168,21 @@ public class AuthAndAccessTests(ApiFixture api)
         await owner.StatusAsync(HttpMethod.Put, Url(ds, "/visibility"), new { visibility = "allUsers" });
         Assert.Equal(HttpStatusCode.NotFound, await other.StatusAsync(HttpMethod.Get, Url(ds)));
         Assert.Equal(HttpStatusCode.NotFound, await other.StatusAsync(HttpMethod.Get, Url(ds, "/releases")));
-        Assert.Empty((await other.Http.GetFromJsonAsync<JsonArray>("/api/design-systems?scope=shared"))!);
+        async Task<bool> In(TestUser u, string scope) =>
+            (await u.Http.GetFromJsonAsync<JsonArray>($"/api/design-systems?scope={scope}"))!.Any(d => (string)d!["id"]! == (string)ds["id"]!);
+        Assert.False(await In(other, "public"));
 
         await owner.StatusAsync(HttpMethod.Post, Url(ds, "/releases"), new { notes = "first" });
         Assert.Equal(HttpStatusCode.OK, await other.StatusAsync(HttpMethod.Get, Url(ds)));
-        var shared = (await other.Http.GetFromJsonAsync<JsonArray>("/api/design-systems?scope=shared"))!;
-        Assert.Equal((string)ds["id"]!, (string)shared.Single()!["id"]!);
+        // Open to everyone but not added to it: the public feed, not "shared with me".
+        Assert.True(await In(other, "public"));
+        Assert.Empty((await other.Http.GetFromJsonAsync<JsonArray>("/api/design-systems?scope=shared"))!);
+        Assert.False(await In(owner, "public"));
+
+        // Once added as a viewer it is shared with them instead.
+        await owner.StatusAsync(HttpMethod.Put, Url(ds, $"/members/{other.Id}"), new { role = "viewer" });
+        Assert.True(await In(other, "shared"));
+        Assert.False(await In(other, "public"));
         Assert.Empty((await other.Http.GetFromJsonAsync<JsonArray>("/api/design-systems?scope=mine"))!);
         Assert.Single((await owner.Http.GetFromJsonAsync<JsonArray>("/api/design-systems?scope=mine"))!, d => (string)d!["id"]! == (string)ds["id"]!);
     }
