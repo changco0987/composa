@@ -63,8 +63,11 @@ internal sealed class UserMemberships(AppDbContext db) : IUserMemberships
     public Task<int> CountOwnedAsync(Guid userId, CancellationToken ct = default) =>
         db.Set<DesignSystem>().CountAsync(d => d.OwnerId == userId, ct);
 
-    public Task RemoveUserAsync(Guid userId, CancellationToken ct = default) =>
-        db.Set<DesignSystemMember>().Where(m => m.UserId == userId).ExecuteDeleteAsync(ct);
+    public async Task RemoveUserAsync(Guid userId, CancellationToken ct = default)
+    {
+        await db.Set<DesignSystemMember>().Where(m => m.UserId == userId).ExecuteDeleteAsync(ct);
+        await db.Set<DesignSystemOrder>().Where(o => o.UserId == userId).ExecuteDeleteAsync(ct);
+    }
 }
 
 /// <summary>Who has a design system open right now. Entries expire when their page stops pinging.</summary>
