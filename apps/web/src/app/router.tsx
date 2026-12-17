@@ -38,6 +38,7 @@ export const router = createBrowserRouter([
                 { path: "docs", element: <ReleaseDocs /> },
                 { path: "docs/:slug", element: <ReleaseDoc /> },
                 { path: "assets", element: <ReleaseAssets /> },
+                { path: "people", element: <PeoplePage /> },
               ],
             },
             {

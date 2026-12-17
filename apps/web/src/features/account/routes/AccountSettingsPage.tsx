@@ -40,6 +40,7 @@ async function toAvatar(file: File): Promise<Blob> {
 function Profile({ me }: { me: MeDto }) {
   const update = useUpdateProfile(), toggle = useUpdateProfile(), upload = useUploadAvatar(), remove = useDeleteAvatar();
   const [name, setName] = useState(me.displayName);
+  const [shown, setShown] = useState(me.showPresence); // flips at once; rolled back if the save fails
   const [pickError, setPickError] = useState<string | null>(null);
   const pick = async (file: File | undefined) => {
     setPickError(null);
@@ -68,8 +69,8 @@ function Profile({ me }: { me: MeDto }) {
       </form>
       <Err error={update.error} />
       <label className="mt-5 flex items-start gap-3 text-sm">
-        <input type="checkbox" className="mt-0.5 size-4 accent-[var(--color-accent)]" checked={me.showPresence} disabled={toggle.isPending}
-          onChange={(e) => toggle.mutate({ showPresence: e.target.checked })} />
+        <input type="checkbox" className="mt-0.5 size-4 accent-[var(--color-accent)]" checked={shown}
+          onChange={(e) => { const v = e.target.checked; setShown(v); toggle.mutate({ showPresence: v }, { onError: () => setShown(!v) }); }} />
         <span><span className="font-medium">Show me to others</span><br /><span className="text-neutral-600">When on, people with the same design system open see that you're there and which section you're in.</span></span>
       </label>
       <Err error={toggle.error} />
