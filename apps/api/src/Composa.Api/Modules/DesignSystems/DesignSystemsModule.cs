@@ -71,7 +71,8 @@ public static class DesignSystemsModule
             .ToListAsync();
         var latest = await releases.GetLatestAsync(rows.Select(r => r.Ds.Id).ToList());
         var owners = await users.GetUsersAsync(rows.Select(r => r.Ds.OwnerId));
-        var mine = scope != "shared";
+        // mine: you own or edit it; shared: you were added as a viewer; public: open to all signed-in users and you're not in it.
+        var wanted = scope switch { "shared" => "shared", "public" => "public", _ => "mine" };
         var result = new List<DesignSystemSummary>();
         foreach (var r in rows)
         {
@@ -80,7 +81,8 @@ public static class DesignSystemsModule
                 : r.Role == MemberRole.Viewer ? AccessLevel.Viewer
                 : r.Ds.Visibility == Visibility.AllUsers && latest.ContainsKey(r.Ds.Id) ? AccessLevel.Reader : AccessLevel.None;
             if (level == AccessLevel.None) continue;
-            if (mine != (level is AccessLevel.Owner or AccessLevel.Editor)) continue;
+            var list = level is AccessLevel.Owner or AccessLevel.Editor ? "mine" : level == AccessLevel.Viewer ? "shared" : "public";
+            if (list != wanted) continue;
             result.Add(DesignSystemCatalog.ToSummary(r.Ds, level, latest.GetValueOrDefault(r.Ds.Id), owners));
         }
         // The caller's custom order; design systems they haven't placed yet (new or newly shared) come first, newest first.

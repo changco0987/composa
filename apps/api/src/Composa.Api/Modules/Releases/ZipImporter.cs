@@ -20,6 +20,8 @@ public sealed class ImportedSystem
     public List<ImportedComponent> Components { get; } = [];
     public List<ImportedDoc> Docs { get; } = [];
     public List<ImportedAsset> Assets { get; } = [];
+    /// <summary>Files in the zip that aren't part of the format, so the person can see what was left out.</summary>
+    public List<string> Ignored { get; } = [];
 }
 
 /// <summary>Reads the zip format from the architecture contract. Pure: no DB, no HTTP.</summary>
@@ -118,6 +120,8 @@ public static partial class ZipImporter
                     if (bytes.Length > AssetRules.MaxBytes) throw new ImportException($"Asset {path} is larger than 2 MB.");
                     result.Assets.Add(new ImportedAsset(group, file, type, bytes));
                 }
+                else if (path is not ("tokens.json" or "design-system.json" or "components/bundle.css") && parts is not ["components", _, "README.md"])
+                    result.Ignored.Add(path);
             }
             return result;
         }

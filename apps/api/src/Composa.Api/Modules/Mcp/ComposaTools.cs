@@ -23,7 +23,7 @@ public sealed class ComposaTools(SelfApi api)
     public Task<string> WhoAmI() => api.GetAsync("auth/me");
 
     [McpServerTool(Name = "list_design_systems", ReadOnly = true), Description("Design systems you own or that are shared with you. Each has id, name, your role and the latest release.")]
-    public Task<string> ListDesignSystems([Description("mine (owned) or shared (shared with you)")] string scope = "mine") =>
+    public Task<string> ListDesignSystems([Description("mine (you own or edit), shared (added to as a viewer) or public (open to all signed-in users)")] string scope = "mine") =>
         api.GetAsync($"design-systems?scope={Uri.EscapeDataString(scope)}");
 
     [McpServerTool(Name = "get_design_system", ReadOnly = true), Description("One design system's summary, including its version for update_design_system.")]
@@ -168,4 +168,16 @@ public sealed class ComposaTools(SelfApi api)
         var form = new MultipartFormDataContent { { new ByteArrayContent(FromBase64(zipBase64, "zipBase64")), "file", "import.zip" } };
         return api.SendAsync(HttpMethod.Post, "design-systems/import", content: form);
     }
+
+    [McpServerTool(Name = "import_zip_into_draft", Destructive = true), Description("Replace an existing design system's whole draft with a zip (same format as import_design_system). Name, description, members and releases stay. Max 20 MB.")]
+    public Task<string> ImportZipIntoDraft(Guid designSystemId, [Description("zip file as base64")] string zipBase64)
+    {
+        var form = new MultipartFormDataContent { { new ByteArrayContent(FromBase64(zipBase64, "zipBase64")), "file", "import.zip" } };
+        return api.SendAsync(HttpMethod.Post, $"{Ds(designSystemId)}/draft/import", content: form);
+    }
+
+    [McpServerTool(Name = "copy_design_system"), Description("Create a new design system you own from another one's draft (needs editor access) or one of its releases.")]
+    public Task<string> CopyDesignSystem(Guid designSystemId, [Description("name for the copy; default \"Copy of <name>\"")] string? name = null,
+        [Description("release number to copy; omit for the draft")] int? release = null) =>
+        api.SendAsync(HttpMethod.Post, $"{Ds(designSystemId)}/copy", new { name, release });
 }

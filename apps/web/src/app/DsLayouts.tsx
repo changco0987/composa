@@ -1,10 +1,10 @@
 import { api, type DesignSystemSummary } from "@composa/api-client";
 import { tokensToCss, toTailwindTheme } from "@composa/schemas";
 import * as Menu from "@radix-ui/react-dropdown-menu";
-import { Download } from "lucide-react";
+import { Copy, Download } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, Navigate, Outlet, useLocation, useParams } from "react-router";
-import { PresenceStack, StatusBadges } from "../features/design-systems/index.ts";
+import { CopyDialog, PresenceStack, StatusBadges } from "../features/design-systems/index.ts";
 import { PublishDialog } from "../features/releases/index.ts";
 import { useDesignSystem, useDraftTokens } from "../shared/api/hooks.ts";
 import { downloadText } from "../shared/download.ts";
@@ -91,16 +91,19 @@ export function WorkspaceLayout() {
   const id = useParams().id!;
   const ds = useDesignSystem(id).data!;
   const [publishing, setPublishing] = useState(false);
+  const [copying, setCopying] = useState(false);
   if (!canEdit(ds)) return <Navigate to={`/ds/${id}`} replace />;
   const links = [["tokens", "Tokens"], ["components", "Components"], ["docs", "Docs"], ["assets", "Assets"], ["releases", "Releases"], ...(ds.myRole === "owner" ? [["sharing", "Sharing"]] : ds.myRole !== "reader" ? [["people", "People"]] : []), ["settings", "Settings"]];
   return (
     <div>
       <DsHeader id={id} title={ds.name} badges={<StatusBadges ds={ds} />} actions={<>
+        <Button onClick={() => setCopying(true)}><Copy size={14} />Make a copy</Button>
         <ExportMenu id={id} name={ds.name} />
         <Button variant="primary" onClick={() => setPublishing(true)}>Publish</Button>
       </>} />
       <Sections label="Design system sections" links={links} />
       <PublishDialog id={id} open={publishing} onOpenChange={setPublishing} />
+      {copying && <CopyDialog id={id} sourceName={ds.name} open onOpenChange={setCopying} />}
     </div>
   );
 }
@@ -108,13 +111,16 @@ export function WorkspaceLayout() {
 export function ReleaseLayout() {
   const { id, n } = useParams() as { id: string; n: string };
   const ds = useDesignSystem(id).data!;
+  const [copying, setCopying] = useState(false);
   return (
     <div>
       <DsHeader id={id} title={ds.name} badges={<span className="rounded-full bg-green-100 px-2.5 py-1 text-xs font-medium text-green-900">v{n} (read-only)</span>} actions={<>
+        <Button onClick={() => setCopying(true)}><Copy size={14} />Make a copy</Button>
         {canEdit(ds) && <Link to={`/ds/${id}`}><Button>Back to draft</Button></Link>}
         <a href={api.releases.exportUrl(id, Number(n))} download><Button><Download size={14} />Download zip</Button></a>
       </>} />
       {/* Viewers only ever see releases, so their People tab lives here. */}
+      {copying && <CopyDialog id={id} sourceName={ds.name} release={Number(n)} open onOpenChange={setCopying} />}
       <Sections label="Release sections" links={[["tokens", "Tokens"], ["components", "Components"], ["docs", "Docs"], ["assets", "Assets"], ...(ds.myRole === "viewer" || ds.myRole === "editor" ? [["people", "People"]] : [])]} />
     </div>
   );

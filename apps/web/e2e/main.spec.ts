@@ -50,8 +50,9 @@ test("import, edit, publish, share, read-only view", async ({ browser }) => {
 
   // Import the fixture zip
   await page.getByRole("button", { name: "Import", exact: true }).click();
-  await page.getByLabel("Zip file", { exact: true }).setInputFiles({ name: "workify.zip", mimeType: "application/zip", buffer: await buildZip() });
-  await page.getByRole("dialog").getByRole("button", { name: "Import", exact: true }).click();
+  await page.getByLabel("Choose a zip", { exact: true }).setInputFiles({ name: "workify.zip", mimeType: "application/zip", buffer: await buildZip() });
+  await expect(page.getByRole("region", { name: "Import preview" })).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "Create design system", exact: true }).click();
   await expect(page).toHaveURL(/\/ds\/[0-9a-f-]+\/tokens/);
   const dsName = ((await page.getByRole("heading", { level: 1 }).first().textContent()) ?? "").trim();
   expect(dsName).not.toBe("");
@@ -186,8 +187,9 @@ test("phone layout: menu, section tabs, no sideways scrolling", async ({ browser
   await noOverflow();
 
   await page.getByRole("button", { name: "Import", exact: true }).click();
-  await page.getByLabel("Zip file", { exact: true }).setInputFiles({ name: "workify.zip", mimeType: "application/zip", buffer: await buildZip() });
-  await page.getByRole("dialog").getByRole("button", { name: "Import", exact: true }).click();
+  await page.getByLabel("Choose a zip", { exact: true }).setInputFiles({ name: "workify.zip", mimeType: "application/zip", buffer: await buildZip() });
+  await expect(page.getByRole("region", { name: "Import preview" })).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "Create design system", exact: true }).click();
   await expect(page).toHaveURL(/\/ds\/[0-9a-f-]+\/tokens/);
   await noOverflow();
 
@@ -411,5 +413,111 @@ test("home page: drag to reorder, keyboard reorder, sorting", async ({ page }) =
   await expect.poll(order).toEqual(["Charlie", "Bravo", "Alpha"]); // sort choice remembered
   await mine.getByLabel("Sort My design systems").selectOption("custom");
   await expect.poll(order).toEqual(["Bravo", "Alpha", "Charlie"]);
+  expect(errors).toEqual([]);
+});
+
+/** Drops a file on a drop zone the way a browser does, with a DataTransfer. */
+async function dropFile(page: Page, target: ReturnType<Page["getByText"]>, name: string, type: string, data: Buffer) {
+  const dt = await page.evaluateHandle(({ name, type, b64 }) => {
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const t = new DataTransfer(); t.items.add(new File([bytes], name, { type })); return t;
+  }, { name, type, b64: data.toString("base64") });
+  await target.dispatchEvent("dragover", { dataTransfer: dt });
+  await target.dispatchEvent("drop", { dataTransfer: dt });
+}
+
+test("import with preview, replace a draft from zip, public feed, copy a release", async ({ browser }) => {
+  const errors: string[] = [];
+  const stamp = Date.now();
+  const a = await (await browser.newContext()).newPage(), b = await (await browser.newContext()).newPage();
+  watchErrors(a, errors); watchErrors(b, errors);
+  await register(b, `Reader ${stamp}`, `reader-${stamp}@example.com`);
+  await register(a, `Maker ${stamp}`, `maker-${stamp}@example.com`);
+  const zip = await buildZip();
+
+  // Drop a zip: preview first, nothing created until Create.
+  await a.getByRole("button", { name: "Import", exact: true }).click();
+  const dialog = a.getByRole("dialog");
+  await dropFile(a, dialog.getByText("Choose a zip"), "workify.zip", "application/zip", zip);
+  const preview = dialog.getByRole("region", { name: "Import preview" });
+  await expect(preview).toContainText("components");
+  await expect(preview).toContainText("Files that will be left out (1)"); // the fixture's assets/Logos/README.md
+  await dialog.getByLabel("Name", { exact: true }).fill(`Dropped ${stamp}`);
+  await dialog.getByRole("button", { name: "Create design system", exact: true }).click();
+  await expect(a.getByRole("heading", { level: 1, name: `Dropped ${stamp}` })).toBeVisible();
+
+  // Replace an empty design system's draft from the zip, after seeing the changes.
+  await a.goto("/");
+  const target = await createDesignSystem(a, `Target ${stamp}`);
+  await a.goto(`${target}/settings`);
+  const replace = a.getByRole("region", { name: "Replace draft from zip" });
+  await replace.getByLabel("Choose a zip", { exact: true }).setInputFiles({ name: "workify.zip", mimeType: "application/zip", buffer: zip });
+  await expect(replace.getByRole("region", { name: "Changes the import would make" })).toContainText("Button");
+  await replace.getByRole("button", { name: "Replace draft…" }).click();
+  await a.getByRole("dialog").getByRole("button", { name: "Replace draft", exact: true }).click();
+  await expect(a.getByText("Draft replaced from zip", { exact: true })).toBeVisible();
+  await expect(a.getByRole("heading", { level: 1, name: `Target ${stamp}` })).toBeVisible(); // the name stays
+  await a.getByRole("link", { name: "Components", exact: true }).click();
+  await expect(a.getByRole("link", { name: /Button/ }).first()).toBeVisible();
+
+  // Publish and open it to everyone: it shows in other people's public feed, not "Shared with me".
+  await a.getByRole("button", { name: "Publish", exact: true }).click();
+  await a.getByRole("dialog").getByLabel("Release notes", { exact: true }).fill("v1");
+  await a.getByRole("dialog").getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(a.getByText("Published v1").first()).toBeVisible();
+  await a.goto(`${target}/sharing`);
+  await a.getByLabel(/All signed-in users/).click(); // the radio follows the server, so it checks once the save lands
+  await expect(a.getByLabel(/All signed-in users/)).toBeChecked();
+  const publicFeed = b.getByRole("region", { name: "Public design systems" });
+  await expect(async () => { // the visibility switch saves in the background
+    await b.goto("/");
+    await expect(publicFeed.getByRole("heading", { name: `Target ${stamp}` })).toBeVisible({ timeout: 2000 });
+  }).toPass();
+  await expect(b.getByRole("region", { name: "Shared with me" }).getByRole("heading", { name: `Target ${stamp}` })).toHaveCount(0);
+
+  // A reader copies the published version into a design system of their own.
+  await publicFeed.getByRole("link", { name: new RegExp(`Target ${stamp}`) }).click();
+  await expect(b).toHaveURL(/\/v\/1\/tokens/);
+  await b.getByRole("button", { name: "Make a copy" }).click();
+  await b.getByRole("dialog").getByLabel("Name of the copy", { exact: true }).fill(`Fork ${stamp}`);
+  await b.getByRole("dialog").getByRole("button", { name: "Make a copy", exact: true }).click();
+  await expect(b.getByRole("heading", { level: 1, name: `Fork ${stamp}` })).toBeVisible();
+  await expect(b).toHaveURL(/\/tokens$/);
+  await b.getByRole("link", { name: "Components", exact: true }).click();
+  await expect(b.getByRole("link", { name: /Button/ }).first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("token files from other tools: new design system from CSS, merge Tokens Studio into tokens", async ({ page }) => {
+  const errors: string[] = [];
+  watchErrors(page, errors);
+  const stamp = Date.now();
+  await register(page, `Tokens ${stamp}`, `tok-${stamp}@example.com`);
+
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText("Token file", { exact: true }).click();
+  await dialog.getByLabel("Choose a token file", { exact: true }).setInputFiles({ name: "brand-theme.css", mimeType: "text/css",
+    buffer: Buffer.from(":root {\n  --brand: #7b1113;\n  --space-4: 16px;\n  --radius-md: 8px;\n  --font-size-lg: 18px;\n}") });
+  await expect(dialog.getByRole("region", { name: "Import preview" })).toContainText("CSS variables: 3 tokens");
+  await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue("brand theme");
+  await dialog.getByRole("button", { name: "Create design system", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "brand theme" })).toBeVisible();
+  await expect(page.getByLabel("Value of brand", { exact: true })).toHaveValue("#7b1113");
+
+  await page.getByRole("button", { name: "Import tokens" }).click();
+  await dialog.getByLabel("Choose a token file", { exact: true }).setInputFiles({ name: "tokens.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({
+    global: { brand: { value: "#123456", type: "color" }, accent: { value: "{brand}", type: "color" } },
+    $themes: [], $metadata: { tokenSetOrder: ["global"] },
+  })) });
+  await expect(dialog.getByRole("region", { name: "Import preview" })).toContainText("Tokens Studio for Figma: 2 tokens");
+  const changes = dialog.getByRole("region", { name: "Changes the import would make" });
+  await expect(changes).toContainText("brand");
+  await expect(changes).toContainText("accent");
+  await dialog.getByRole("button", { name: "Import tokens", exact: true }).click();
+  await expect(page.getByText("Imported 2 token changes", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Value of brand", { exact: true })).toHaveValue("#123456");
+  await expect(page.getByLabel("Value of accent", { exact: true })).toHaveValue("#123456");
+  await expect(page.getByLabel("Value of space-4", { exact: true })).toHaveCount(0); // other categories are on their own tabs; merge kept them
   expect(errors).toEqual([]);
 });
