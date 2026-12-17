@@ -123,8 +123,14 @@ public static class ReleasesModule
         string snapshot;
         await using (var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead))
         {
-            snapshot = (await BuildSnapshot(id, catalog, contributors)).ToJsonString();
+            var built = await BuildSnapshot(id, catalog, contributors);
+            snapshot = built.ToJsonString();
             await tx.CommitAsync();
+            // Nothing to release if the draft equals the latest version (parsed compare: the json column reorders keys).
+            var latest = await db.Set<ReleaseVersion>().AsNoTracking().Where(r => r.DesignSystemId == id).OrderByDescending(r => r.Number)
+                .Select(r => new { r.Number, r.Snapshot }).FirstOrDefaultAsync();
+            if (latest is not null && JsonNode.DeepEquals(JsonNode.Parse(latest.Snapshot), built))
+                return Problems.Conflict("No changes", $"The draft has no changes since v{latest.Number}.");
         }
 
         for (var attempt = 0; attempt < 2; attempt++)

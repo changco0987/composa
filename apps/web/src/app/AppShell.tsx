@@ -1,7 +1,8 @@
-import { KeyRound, LogOut, Menu, X } from "lucide-react";
+import { KeyRound, LogOut, Menu, Settings, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useLogout, useMe } from "../features/auth/index.ts";
+import { Avatar } from "../shared/Avatar.tsx";
 import { ThemeToggle } from "../shared/ThemeToggle.tsx";
 import { Button } from "../shared/ui.tsx";
 
@@ -46,7 +47,13 @@ export function AppShell() {
           <div className="hidden items-center gap-1 md:flex">
             <ThemeToggle />
             <NavLink to="/account/api-keys" className={({ isActive }) => `${keysLink} ${isActive ? "bg-neutral-100" : ""}`}><KeyRound size={14} />API keys</NavLink>
-            <span className="mx-2 max-w-48 truncate text-sm text-neutral-500">{me.data?.displayName}</span>
+            {me.data && (
+              <NavLink to="/account/settings" aria-label="Account settings" title="Account settings"
+                className={({ isActive }) => `${keysLink} max-w-56 ${isActive ? "bg-neutral-100" : ""}`}>
+                <Avatar userId={me.data.id} name={me.data.displayName} version={me.data.avatarVersion} size={26} />
+                <span className="truncate text-neutral-600">{me.data.displayName}</span>
+              </NavLink>
+            )}
             <Button onClick={signOut}><LogOut size={14} />Sign out</Button>
           </div>
           <Button ref={toggle} variant="ghost" className="md:hidden" aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} aria-controls="mobile-menu" onClick={() => setOpen((o) => !o)}>
@@ -55,8 +62,14 @@ export function AppShell() {
         </div>
         {open && (
           <nav id="mobile-menu" aria-label="Account" className="animate-slide-down border-t border-neutral-200 bg-canvas px-4 pb-4 pt-2 md:hidden">
-            <p className="truncate py-2 text-sm text-neutral-500">Signed in as {me.data?.displayName}</p>
+            {me.data && (
+              <div className="flex items-center gap-3 py-2">
+                <Avatar userId={me.data.id} name={me.data.displayName} version={me.data.avatarVersion} size={36} />
+                <div className="min-w-0 text-sm"><p className="truncate font-medium">{me.data.displayName}</p><p className="truncate text-neutral-500">{me.data.email}</p></div>
+              </div>
+            )}
             <div className="flex flex-col gap-1">
+              <Link to="/account/settings" className={keysLink} onClick={() => setOpen(false)}><Settings size={14} />Account settings</Link>
               <Link to="/account/api-keys" className={keysLink} onClick={() => setOpen(false)}><KeyRound size={14} />API keys</Link>
               <ThemeToggle />
               <Button onClick={signOut} className="mt-1 justify-center"><LogOut size={14} />Sign out</Button>

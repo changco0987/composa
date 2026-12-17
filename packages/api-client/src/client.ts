@@ -30,10 +30,19 @@ const ds = (id: string) => `/design-systems/${id}`;
 
 export const api = {
   auth: {
-    register: (b: { email: string; displayName: string; password: string }) => send<T.UserDto>("POST", "/auth/register", b),
-    login: (b: { email: string; password: string }) => send<T.UserDto>("POST", "/auth/login", b),
+    register: (b: { email: string; displayName: string; password: string }) => send<T.MeDto>("POST", "/auth/register", b),
+    login: (b: { email: string; password: string }) => send<T.MeDto>("POST", "/auth/login", b),
     logout: () => send<void>("POST", "/auth/logout"),
-    me: () => get<T.UserDto>("/auth/me"),
+    me: () => get<T.MeDto>("/auth/me"),
+    updateProfile: (b: { displayName?: string; showPresence?: boolean }) => send<T.MeDto>("PATCH", "/auth/me", b),
+    changeEmail: (b: { email: string; currentPassword: string }) => send<T.MeDto>("PUT", "/auth/me/email", b),
+    changePassword: (b: { currentPassword: string; newPassword: string }) => send<void>("PUT", "/auth/me/password", b),
+    signOutOthers: () => send<void>("POST", "/auth/me/sign-out-others"),
+    deleteAccount: (currentPassword: string) => send<void>("POST", "/auth/me/delete", { currentPassword }),
+    uploadAvatar: (image: Blob) => { const f = new FormData(); f.append("file", image, "avatar"); return request<T.MeDto>("PUT", "/auth/me/avatar", undefined, f); },
+    deleteAvatar: () => send<T.MeDto>("DELETE", "/auth/me/avatar"),
+    /** Null when the user has no picture. The version makes the URL change (and the cache refresh) on every upload. */
+    avatarUrl: (userId: string, version: number | null | undefined) => (version ? `/api/users/${userId}/avatar?v=${version}` : null),
     searchUsers: (query: string) => get<T.UserDto[]>(`/users?query=${encodeURIComponent(query)}`),
   },
   apiKeys: {
@@ -53,6 +62,9 @@ export const api = {
     members: (id: string) => get<T.MemberDto[]>(`${ds(id)}/members`),
     setMember: (id: string, userId: string, role: T.MemberRole) => send<T.MemberDto>("PUT", `${ds(id)}/members/${userId}`, { role }),
     removeMember: (id: string, userId: string) => send<void>("DELETE", `${ds(id)}/members/${userId}`),
+    heartbeat: (id: string, section: string | null) => send<T.PresenceDto[]>("POST", `${ds(id)}/presence`, { section }),
+    /** Fire-and-forget on page exit; keepalive lets it finish after the page is gone. */
+    leave: (id: string) => { void fetch(`/api${ds(id)}/presence`, { method: "DELETE", credentials: "include", keepalive: true }).catch(() => {}); },
     transferOwnership: (id: string, userId: string) => send<T.DesignSystemSummary>("PUT", `${ds(id)}/owner`, { userId }),
     activity: (id: string) => get<T.ActivityDto[]>(`${ds(id)}/activity`),
   },

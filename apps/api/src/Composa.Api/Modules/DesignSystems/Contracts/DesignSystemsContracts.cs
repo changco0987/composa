@@ -41,3 +41,11 @@ public interface IDesignSystemCatalog
     Task<DesignSystemSummary> GetSummaryAsync(Guid id, AccessLevel myRole, CancellationToken ct = default);
     Guid Create(string name, string description, Guid ownerId);
 }
+
+/// <summary>A user's footprint in design systems, for account deletion.</summary>
+public interface IUserMemberships
+{
+    Task<int> CountOwnedAsync(Guid userId, CancellationToken ct = default);
+    /// <summary>Removes the user from every design system they are a member of (not saved changes: runs immediately).</summary>
+    Task RemoveUserAsync(Guid userId, CancellationToken ct = default);
+}

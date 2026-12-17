@@ -1,5 +1,5 @@
 import { api } from "@composa/api-client";
-import { diffSnapshots, type Diff, type Snapshot } from "@composa/schemas";
+import { DIFF_SECTIONS, diffSnapshots, type Diff, type Snapshot } from "@composa/schemas";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useParams } from "react-router";
@@ -46,14 +46,14 @@ export function ComparePage() {
   return (
     <div>
       <PageTitle>Compare</PageTitle>
-      <div className="mb-4 flex gap-4">
+      <div className="mb-4 flex flex-wrap gap-4">
         <Field label="From">{(i) => <Select id={i} value={from} onChange={(e) => setA(e.target.value)}>{opts}</Select>}</Field>
         <Field label="To">{(i) => <Select id={i} value={b} onChange={(e) => setB(e.target.value)}>{opts}</Select>}</Field>
       </div>
       {(sa.error || sb.error) && <ErrorBox error={sa.error ?? sb.error} />}
       {!diff ? <Loading /> : (
-        <div className="grid gap-3 lg:grid-cols-3">
-          <DiffList title="Tokens" d={diff.tokens} /><DiffList title="Components" d={diff.components} /><DiffList title="Docs" d={diff.docs} />
+        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+          {DIFF_SECTIONS.map(([key, title]) => <DiffList key={key} title={title} d={diff[key]} />)}
         </div>
       )}
     </div>

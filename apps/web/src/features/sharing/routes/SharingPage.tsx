@@ -3,6 +3,7 @@ import { Crown, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useParams } from "react-router";
 import { useDesignSystem } from "../../../shared/api/hooks.ts";
+import { Avatar } from "../../../shared/Avatar.tsx";
 import { toast } from "../../../shared/toast.tsx";
 import { Button, Card, ConfirmDialog, ErrorBox, Field, Input, Loading, PageTitle, Select } from "../../../shared/ui.tsx";
 import { useMembers, useRemoveMember, useSetMember, useSetVisibility, useTransferOwnership, useUserSearch } from "../api/queries.ts";
@@ -27,7 +28,7 @@ function AddPerson({ id, existing }: { id: string; existing: Set<string> }) {
           {list.length === 0 && <li className="p-2 text-sm text-neutral-500">{results.isFetching ? "Searching…" : "No matches"}</li>}
           {list.map((u) => (
             <li key={u.id} role="option" aria-selected="false" className="flex items-center justify-between p-2 text-sm">
-              <span>{u.displayName} <span className="text-neutral-500">{u.email}</span></span>
+              <span className="flex min-w-0 items-center gap-2"><Avatar userId={u.id} name={u.displayName} version={u.avatarVersion} size={24} /><span className="truncate">{u.displayName} <span className="text-neutral-500">{u.email}</span></span></span>
               <Button disabled={setMember.isPending} aria-label={`Add ${u.displayName}`} onClick={() => setMember.mutate({ userId: u.id, role }, { onSuccess: () => { setText(""); setDebounced(""); } })}>Add</Button>
             </li>
           ))}
@@ -71,7 +72,7 @@ export function SharingPage() {
           <tbody>
             {members.data!.map((m) => (
               <tr key={m.userId} className="border-t border-neutral-200">
-                <td className="py-2" data-label="Person">{m.displayName} <span className="text-neutral-500">{m.email}</span></td>
+                <td className="py-2" data-label="Person"><span className="flex min-w-0 items-center gap-2"><Avatar userId={m.userId} name={m.displayName} version={m.avatarVersion} size={28} /><span className="min-w-0 break-words">{m.displayName} <span className="text-neutral-500">{m.email}</span></span></span></td>
                 <td className="py-2" data-label="Role"><Select aria-label={`Role of ${m.displayName}`} className="w-32" value={m.role} onChange={(e) => setMember.mutate({ userId: m.userId, role: e.target.value as MemberRole })}><option value="viewer">Viewer</option><option value="editor">Editor</option></Select></td>
                 <td className="whitespace-nowrap py-2 text-right" data-label="Actions">
                   <Button variant="ghost" aria-label={`Make ${m.displayName} the owner`} title="Make owner" onClick={() => setNewOwner(m)}><Crown size={14} /></Button>
