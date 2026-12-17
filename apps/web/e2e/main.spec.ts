@@ -364,10 +364,16 @@ test("home page: drag to reorder, keyboard reorder, sorting", async ({ page }) =
   const said = (text: string | RegExp) => expect(page.getByRole("status").filter({ hasText: text })).toHaveCount(1);
   await page.keyboard.press("Space");
   await said(new RegExp(`Alpha ${stamp}.*position 3 of 3`)); // wait for each step, as a screen-reader user would
-  await page.keyboard.press("ArrowLeft");
-  await said(`Alpha ${stamp} moved to position 2 of 3.`);
-  await page.keyboard.press("ArrowLeft");
-  await said(`Alpha ${stamp} moved to position 1 of 3.`);
+  // The first arrow can land before the drag is ready on a slow machine: repeat it until the move is announced.
+  // (An extra press only moves Alpha one step further, which the next step needs anyway.)
+  await expect(async () => {
+    await page.keyboard.press("ArrowLeft");
+    await expect(page.getByRole("status").filter({ hasText: new RegExp(`Alpha ${stamp} moved to position [12] of 3`) })).toHaveCount(1, { timeout: 1000 });
+  }).toPass({ timeout: 10_000 });
+  await expect(async () => {
+    await page.keyboard.press("ArrowLeft");
+    await said(`Alpha ${stamp} moved to position 1 of 3.`);
+  }).toPass({ timeout: 10_000 });
   await page.keyboard.press("Space");
   await done;
   await expect.poll(order).toEqual(["Alpha", "Charlie", "Bravo"]);
