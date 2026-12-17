@@ -821,6 +821,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/design-systems/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SaveOrderRequest"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/design-systems/{id}": {
         parameters: {
             query?: never;
@@ -3122,6 +3168,9 @@ export interface components {
         RotateApiKeyRequest: {
             /** Format: int32 */
             graceHours: number;
+        };
+        SaveOrderRequest: {
+            ids: null | string[];
         };
         SaveStylesRequest: {
             css: string;

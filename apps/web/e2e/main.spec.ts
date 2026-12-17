@@ -317,7 +317,7 @@ test("account settings: picture, name, motion, sign out everywhere", async ({ br
   await page.getByRole("link", { name: "Account settings" }).click();
   const profile = page.getByRole("region", { name: "Profile" });
   await profile.locator('input[type="file"]').setInputFiles({ name: "me.png", mimeType: "image/png", buffer: PNG });
-  await expect(page.getByText("Profile picture updated")).toBeVisible();
+  await expect(page.getByText("Profile picture updated", { exact: true })).toBeVisible();
   await expect(page.getByRole("banner").locator('img[src*="/avatar?v="]')).toBeVisible();
 
   await profile.getByLabel("Display name", { exact: true }).fill(`Samantha ${stamp}`);
@@ -336,10 +336,69 @@ test("account settings: picture, name, motion, sign out everywhere", async ({ br
 
   await page.getByRole("button", { name: "Sign out everywhere else" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Sign out others", exact: true }).click();
-  await expect(page.getByText("Signed out everywhere else")).toBeVisible();
+  await expect(page.getByText("Signed out everywhere else", { exact: true })).toBeVisible();
   await other.reload();
   await expect(other).toHaveURL(/\/login/);
   await page.reload();
   await expect(page.getByRole("heading", { name: "Account settings" })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("home page: drag to reorder, keyboard reorder, sorting", async ({ page }) => {
+  const errors: string[] = [];
+  watchErrors(page, errors);
+  const stamp = Date.now();
+  await register(page, `Sorter ${stamp}`, `sort-${stamp}@example.com`);
+  for (const n of ["Alpha", "Bravo", "Charlie"]) {
+    await createDesignSystem(page, `${n} ${stamp}`);
+    await page.goto("/");
+  }
+  const mine = page.getByRole("region", { name: "My design systems" });
+  const order = async () => (await mine.getByRole("heading", { level: 3 }).allTextContents()).map((t) => t.split(" ")[0]);
+  await expect.poll(order).toEqual(["Charlie", "Bravo", "Alpha"]); // newest first until arranged
+
+  // Keyboard: pick up Alpha, move it two places to the front, drop.
+  const saved = () => page.waitForResponse((r) => r.url().endsWith("/api/design-systems/order") && r.status() === 204);
+  await mine.getByRole("button", { name: `Reorder Alpha ${stamp}` }).focus();
+  let done = saved();
+  const said = (text: string | RegExp) => expect(page.getByRole("status").filter({ hasText: text })).toHaveCount(1);
+  await page.keyboard.press("Space");
+  await said(new RegExp(`Alpha ${stamp}.*position 3 of 3`)); // wait for each step, as a screen-reader user would
+  // The first arrow can land before the drag is ready on a slow machine: repeat it until the move is announced.
+  // (An extra press only moves Alpha one step further, which the next step needs anyway.)
+  await expect(async () => {
+    await page.keyboard.press("ArrowLeft");
+    await expect(page.getByRole("status").filter({ hasText: new RegExp(`Alpha ${stamp} moved to position [12] of 3`) })).toHaveCount(1, { timeout: 1000 });
+  }).toPass({ timeout: 10_000 });
+  await expect(async () => {
+    await page.keyboard.press("ArrowLeft");
+    await said(`Alpha ${stamp} moved to position 1 of 3.`);
+  }).toPass({ timeout: 10_000 });
+  await page.keyboard.press("Space");
+  await done;
+  await expect.poll(order).toEqual(["Alpha", "Charlie", "Bravo"]);
+
+  // Mouse: drag Bravo onto the first card.
+  const from = (await mine.getByRole("button", { name: `Reorder Bravo ${stamp}` }).boundingBox())!;
+  const to = (await mine.getByRole("listitem").first().boundingBox())!;
+  done = saved();
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x - 10, from.y + 10, { steps: 5 });
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 15 });
+  await page.mouse.up();
+  await done;
+  await expect.poll(order).toEqual(["Bravo", "Alpha", "Charlie"]);
+
+  await page.reload();
+  await expect.poll(order).toEqual(["Bravo", "Alpha", "Charlie"]); // saved to the account
+
+  await mine.getByLabel("Sort My design systems").selectOption("name-desc");
+  await expect.poll(order).toEqual(["Charlie", "Bravo", "Alpha"]);
+  await expect(mine.getByRole("button", { name: /^Reorder/ })).toHaveCount(0);
+  await page.reload();
+  await expect.poll(order).toEqual(["Charlie", "Bravo", "Alpha"]); // sort choice remembered
+  await mine.getByLabel("Sort My design systems").selectOption("custom");
+  await expect.poll(order).toEqual(["Bravo", "Alpha", "Charlie"]);
   expect(errors).toEqual([]);
 });

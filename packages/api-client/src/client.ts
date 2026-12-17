@@ -54,6 +54,8 @@ export const api = {
   designSystems: {
     list: (scope: "mine" | "shared") => get<T.DesignSystemSummary[]>(`/design-systems?scope=${scope}`),
     create: (b: { name: string; description?: string }) => send<T.DesignSystemSummary>("POST", "/design-systems", b),
+    /** Saves the caller's own custom order for one home-page list (ids in display order). */
+    saveOrder: (ids: string[]) => send<void>("PUT", "/design-systems/order", { ids }),
     import: (file: File) => { const f = new FormData(); f.append("file", file); return request<T.DesignSystemSummary>("POST", "/design-systems/import", undefined, f); },
     get: (id: string) => get<T.DesignSystemSummary>(ds(id)),
     update: (id: string, b: { name: string; description: string; version: number }) => send<T.DesignSystemSummary>("PATCH", ds(id), b),
