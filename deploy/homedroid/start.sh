@@ -10,8 +10,8 @@ TUNNEL=${CLOUDFLARE_TUNNEL_TOKEN:-}; unset CLOUDFLARE_TUNNEL_TOKEN
 case $MYSQL_PASSWORD in *[!A-Za-z0-9]*) echo "MYSQL_PASSWORD: use letters and numbers only" >&2; exit 1 ;; esac
 
 mkdir -p "$DATA/keys" /run/mysqld
-pids=""
-trap 'kill $pids 2>/dev/null' EXIT INT TERM
+pids=""; bpid=""
+trap 'kill $pids $bpid 2>/dev/null' EXIT INT TERM
 
 # Database (kept in $DATA, outside the deployment folder, so redeploys keep it).
 # Alpine's my.cnf sets skip-networking; the API connects over TCP, so turn it back on.
@@ -28,6 +28,10 @@ CREATE USER IF NOT EXISTS 'composa'@'127.0.0.1' IDENTIFIED BY '$MYSQL_PASSWORD';
 ALTER USER 'composa'@'127.0.0.1' IDENTIFIED BY '$MYSQL_PASSWORD';
 GRANT ALL PRIVILEGES ON composa.* TO 'composa'@'127.0.0.1';
 SQL
+
+# Daily database dumps (backup.sh). Not in $pids: a failed backup must not restart the app.
+COMPOSA_DATA=$DATA sh "$ROOT/deploy/homedroid/backup.sh" &
+bpid=$!
 
 # API (creates/updates the tables on start)
 DOTNET_GCHeapHardLimit=0x40000000 DOTNET_CLI_TELEMETRY_OPTOUT=1 \

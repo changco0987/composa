@@ -3,7 +3,7 @@
 set -eu
 cd "$(dirname "$0")/../.."
 
-apk add --no-cache dotnet10-sdk aspnetcore10-runtime icu-libs mariadb mariadb-client nginx nodejs npm
+apk add --no-cache dotnet10-sdk aspnetcore10-runtime icu-libs mariadb mariadb-client nginx nodejs npm rclone
 command -v pnpm >/dev/null || npm install -g pnpm@12.29.0
 
 # Cloudflare Tunnel client (not packaged for Alpine); only used when CLOUDFLARE_TUNNEL_TOKEN is set at start.
