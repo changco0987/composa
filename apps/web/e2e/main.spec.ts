@@ -285,6 +285,12 @@ test("people with the same design system open see each other", async ({ browser 
   await a.reload(); // pings at once instead of waiting for the next 15 s beat
   await expect(a.getByRole("group", { name: `Also here: Bea ${stamp} (Components)` })).toBeVisible();
 
+  await b.getByRole("link", { name: "People", exact: true }).click();
+  const people = b.getByRole("list", { name: "People in this design system" });
+  await expect(people.getByRole("listitem")).toHaveCount(2);
+  await expect(people.getByRole("listitem").filter({ hasText: `Al ${stamp}` })).toContainText("Owner");
+  await expect(people.getByRole("listitem").filter({ hasText: `Bea ${stamp} (you)` })).toContainText("Editor");
+
   await b.close(); // leaving says goodbye right away
   await a.reload();
   await expect(a.getByRole("group", { name: /^Also here/ })).toHaveCount(0);

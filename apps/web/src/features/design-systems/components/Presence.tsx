@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { Avatar } from "../../../shared/Avatar.tsx";
 
 const PING_MS = 15_000; // the API forgets anyone silent for 45 s
-const SECTION_NAMES: Record<string, string> = { tokens: "Tokens", components: "Components", docs: "Docs", assets: "Assets", releases: "Releases", compare: "Compare", sharing: "Sharing", settings: "Settings", release: "a release" };
+const SECTION_NAMES: Record<string, string> = { tokens: "Tokens", components: "Components", docs: "Docs", assets: "Assets", releases: "Releases", compare: "Compare", sharing: "Sharing", people: "People", settings: "Settings", release: "a release" };
 const sectionName = (s: string | null) => (s ? SECTION_NAMES[s] ?? s : null);
 
 // Open presence headers per design system. "Leaving" is sent only when the last one goes away, and a tick later,
