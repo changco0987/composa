@@ -697,6 +697,38 @@
         }
       }
     },
+    "/api/design-systems/order": {
+      "put": {
+        "tags": [
+          "Design systems"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveOrderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/design-systems/{id}": {
       "get": {
         "tags": [
@@ -3707,6 +3739,24 @@
           "graceHours": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "SaveOrderRequest": {
+        "required": [
+          "ids"
+        ],
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         }
       },

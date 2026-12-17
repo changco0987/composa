@@ -26,6 +26,14 @@ public class DesignSystemMember
     public MemberRole Role { get; set; }
 }
 
+/// <summary>Where one person put a design system in their own home-page list ("custom order").</summary>
+public class DesignSystemOrder
+{
+    public Guid UserId { get; set; }
+    public Guid DesignSystemId { get; set; }
+    public int Position { get; set; }
+}
+
 public class AuditLog
 {
     public Guid Id { get; set; }
@@ -46,6 +54,15 @@ public class DesignSystemConfiguration : IEntityTypeConfiguration<DesignSystem>
         b.Property(x => x.Description).HasMaxLength(500).IsRequired();
         b.Property(x => x.Visibility).HasConversion<string>().HasMaxLength(20);
         b.HasIndex(x => x.OwnerId);
+    }
+}
+
+public class DesignSystemOrderConfiguration : IEntityTypeConfiguration<DesignSystemOrder>
+{
+    public void Configure(EntityTypeBuilder<DesignSystemOrder> b)
+    {
+        b.ToTable("DesignSystemOrders");
+        b.HasKey(x => new { x.UserId, x.DesignSystemId });
     }
 }
 

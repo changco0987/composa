@@ -14,6 +14,7 @@ public sealed record UpdateDesignSystemRequest(string Name, string? Description,
 public sealed record SetVisibilityRequest(Visibility Visibility);
 public sealed record SetMemberRequest(MemberRole Role);
 public sealed record TransferOwnershipRequest(Guid UserId);
+public sealed record SaveOrderRequest(Guid[]? Ids);
 public sealed record MemberDto(Guid UserId, string Email, string DisplayName, MemberRole Role, long? AvatarVersion);
 public sealed record PresenceRequest(string? Section);
 public sealed record PresenceDto(Guid UserId, string DisplayName, long? AvatarVersion, string? Section);
@@ -36,6 +37,7 @@ public static class DesignSystemsModule
     {
         var g = api.MapGroup("/design-systems").WithTags("Design systems");
         g.MapGet("", List);
+        g.MapPut("/order", SaveOrder).ProducesProblem(400);
         g.MapPost("", Create).ProducesProblem(400);
         var one = "/{id:guid}";
         g.MapGet(one, Get).RequireAccess(AccessLevel.Reader);
@@ -81,7 +83,27 @@ public static class DesignSystemsModule
             if (mine != (level is AccessLevel.Owner or AccessLevel.Editor)) continue;
             result.Add(DesignSystemCatalog.ToSummary(r.Ds, level, latest.GetValueOrDefault(r.Ds.Id), owners));
         }
-        return TypedResults.Ok(result.OrderByDescending(s => s.UpdatedAt).ToArray());
+        // The caller's custom order; design systems they haven't placed yet (new or newly shared) come first, newest first.
+        var order = await db.Set<DesignSystemOrder>().AsNoTracking().Where(o => o.UserId == uid).ToDictionaryAsync(o => o.DesignSystemId, o => o.Position);
+        return TypedResults.Ok(result.OrderBy(s => order.ContainsKey(s.Id)).ThenBy(s => order.GetValueOrDefault(s.Id)).ThenByDescending(s => s.UpdatedAt).ToArray());
+    }
+
+    public const int MaxOrderIds = 500;
+
+    /// <summary>Saves the caller's own drag order for one home-page list: ids in display order.</summary>
+    private static async Task<Results<NoContent, ProblemHttpResult>> SaveOrder(SaveOrderRequest req, ICurrentUser me, AppDbContext db)
+    {
+        var ids = (req.Ids ?? []).ToList(); // a List, not an array: array.Contains binds to a span overload EF 9 can't translate on .NET 10
+        if (ids.Count > MaxOrderIds) return Problems.BadRequest($"At most {MaxOrderIds} design systems can be ordered at once.");
+        if (ids.Distinct().Count() != ids.Count) return Problems.BadRequest("Each design system may appear only once.");
+        // Only ids that still exist: a row for anything else would fail the FK. Visibility doesn't matter, the row is private to the caller.
+        var known = (await db.Set<DesignSystem>().Where(d => ids.Contains(d.Id)).Select(d => d.Id).ToListAsync()).ToHashSet();
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await db.Set<DesignSystemOrder>().Where(o => o.UserId == me.Id && ids.Contains(o.DesignSystemId)).ExecuteDeleteAsync();
+        db.AddRange(ids.Select((id, i) => (id, i)).Where(x => known.Contains(x.id)).Select(x => new DesignSystemOrder { UserId = me.Id, DesignSystemId = x.id, Position = x.i }));
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        return TypedResults.NoContent();
     }
 
     private static async Task<Results<Created<DesignSystemSummary>, ProblemHttpResult>> Create(CreateDesignSystemRequest req, ICurrentUser me, AppDbContext db,
@@ -154,7 +176,7 @@ public static class DesignSystemsModule
         if ((await users.GetUsersAsync([userId])).GetValueOrDefault(userId) is not { } user) return Problems.NotFound("User not found");
         var m = await db.Set<DesignSystemMember>().SingleOrDefaultAsync(x => x.DesignSystemId == id && x.UserId == userId);
         if (m is null) db.Add(new DesignSystemMember { DesignSystemId = id, UserId = userId, Role = req.Role });
-        else m.Role = req.Role;
+        else if (m.Role != req.Role) { m.Role = req.Role; await ForgetPlace(db, id, userId); } // editor↔viewer moves it between their two home lists
         await db.SaveChangesAsync();
         return TypedResults.Ok(new MemberDto(userId, user.Email, user.DisplayName, req.Role, user.AvatarVersion));
     }
@@ -162,8 +184,13 @@ public static class DesignSystemsModule
     private static async Task<NoContent> RemoveMember(Guid id, Guid userId, AppDbContext db)
     {
         await db.Set<DesignSystemMember>().Where(m => m.DesignSystemId == id && m.UserId == userId).ExecuteDeleteAsync();
+        await ForgetPlace(db, id, userId);
         return TypedResults.NoContent();
     }
+
+    /// <summary>Drops a person's saved position for a design system, so it shows up as new wherever it lands next.</summary>
+    private static Task ForgetPlace(AppDbContext db, Guid id, Guid userId) =>
+        db.Set<DesignSystemOrder>().Where(o => o.DesignSystemId == id && o.UserId == userId).ExecuteDeleteAsync();
 
     /// <summary>Hands the design system to another user. The previous owner stays on as an editor; the new owner's member row goes away.</summary>
     private static async Task<Results<Ok<DesignSystemSummary>, ProblemHttpResult>> TransferOwnership(Guid id, TransferOwnershipRequest req, ICurrentUser me,
