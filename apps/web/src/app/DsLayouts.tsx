@@ -114,7 +114,8 @@ export function ReleaseLayout() {
         {canEdit(ds) && <Link to={`/ds/${id}`}><Button>Back to draft</Button></Link>}
         <a href={api.releases.exportUrl(id, Number(n))} download><Button><Download size={14} />Download zip</Button></a>
       </>} />
-      <Sections label="Release sections" links={[["tokens", "Tokens"], ["components", "Components"], ["docs", "Docs"], ["assets", "Assets"]]} />
+      {/* Viewers only ever see releases, so their People tab lives here. */}
+      <Sections label="Release sections" links={[["tokens", "Tokens"], ["components", "Components"], ["docs", "Docs"], ["assets", "Assets"], ...(ds.myRole === "viewer" || ds.myRole === "editor" ? [["people", "People"]] : [])]} />
     </div>
   );
 }
