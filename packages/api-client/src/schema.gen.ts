@@ -3018,6 +3018,8 @@ export interface components {
             updatedAt: string;
             /** Format: int32 */
             version: number;
+            /** Format: int64 */
+            ownerAvatarVersion?: null | number;
         };
         DocPageDto: {
             /** Format: uuid */

@@ -92,7 +92,7 @@ export function WorkspaceLayout() {
   const ds = useDesignSystem(id).data!;
   const [publishing, setPublishing] = useState(false);
   if (!canEdit(ds)) return <Navigate to={`/ds/${id}`} replace />;
-  const links = [["tokens", "Tokens"], ["components", "Components"], ["docs", "Docs"], ["assets", "Assets"], ["releases", "Releases"], ...(ds.myRole === "owner" ? [["sharing", "Sharing"]] : []), ["settings", "Settings"]];
+  const links = [["tokens", "Tokens"], ["components", "Components"], ["docs", "Docs"], ["assets", "Assets"], ["releases", "Releases"], ...(ds.myRole === "owner" ? [["sharing", "Sharing"]] : ds.myRole !== "reader" ? [["people", "People"]] : []), ["settings", "Settings"]];
   return (
     <div>
       <DsHeader id={id} title={ds.name} badges={<StatusBadges ds={ds} />} actions={<>

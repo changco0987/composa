@@ -42,7 +42,7 @@ public static class DesignSystemsModule
         g.MapPatch(one, Update).RequireAccess(AccessLevel.Editor).ProducesProblem(400).ProducesProblem(409);
         g.MapPut(one + "/visibility", SetVisibility).RequireAccess(AccessLevel.Owner);
         g.MapDelete(one, Delete).RequireAccess(AccessLevel.Owner);
-        g.MapGet(one + "/members", Members).RequireAccess(AccessLevel.Editor);
+        g.MapGet(one + "/members", Members).RequireAccess(AccessLevel.Viewer); // every member sees who else is in; readers of an open system don't
         g.MapPut(one + "/members/{userId:guid}", SetMember).RequireAccess(AccessLevel.Owner).ProducesProblem(400);
         g.MapDelete(one + "/members/{userId:guid}", RemoveMember).RequireAccess(AccessLevel.Owner);
         g.MapPut(one + "/owner", TransferOwnership).RequireAccess(AccessLevel.Owner).ProducesProblem(400).ProducesProblem(403).ProducesProblem(404);
