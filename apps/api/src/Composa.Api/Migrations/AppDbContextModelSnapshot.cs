@@ -242,6 +242,24 @@ namespace Composa.Api.Migrations
                     b.ToTable("DesignSystemMembers", (string)null);
                 });
 
+            modelBuilder.Entity("Composa.Api.Modules.DesignSystems.DesignSystemOrder", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("DesignSystemId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("int");
+
+                    b.HasKey("UserId", "DesignSystemId");
+
+                    b.HasIndex("DesignSystemId");
+
+                    b.ToTable("DesignSystemOrders", (string)null);
+                });
+
             modelBuilder.Entity("Composa.Api.Modules.Docs.DocPage", b =>
                 {
                     b.Property<Guid>("Id")
@@ -514,6 +532,15 @@ namespace Composa.Api.Migrations
                 });
 
             modelBuilder.Entity("Composa.Api.Modules.DesignSystems.DesignSystemMember", b =>
+                {
+                    b.HasOne("Composa.Api.Modules.DesignSystems.DesignSystem", null)
+                        .WithMany()
+                        .HasForeignKey("DesignSystemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Composa.Api.Modules.DesignSystems.DesignSystemOrder", b =>
                 {
                     b.HasOne("Composa.Api.Modules.DesignSystems.DesignSystem", null)
                         .WithMany()
