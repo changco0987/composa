@@ -36,7 +36,8 @@ internal sealed class DesignSystemCatalog(AppDbContext db, IReleaseInfo releases
 {
     public static DesignSystemSummary ToSummary(DesignSystem d, AccessLevel level, LatestRelease? latest, Dictionary<Guid, UserInfo> owners) =>
         new(d.Id, d.Name, d.Description, d.OwnerId, owners.GetValueOrDefault(d.OwnerId)?.DisplayName ?? "", d.Visibility, level,
-            latest?.Number, latest?.PublishedAt, latest is null || d.DraftChangedAt > latest.PublishedAt, d.DraftChangedAt, d.Version);
+            latest?.Number, latest?.PublishedAt, latest is null || d.DraftChangedAt > latest.PublishedAt, d.DraftChangedAt, d.Version,
+            owners.GetValueOrDefault(d.OwnerId)?.AvatarVersion);
 
     public async Task<DesignSystemSummary> GetSummaryAsync(Guid id, AccessLevel myRole, CancellationToken ct = default)
     {

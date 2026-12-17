@@ -30,7 +30,7 @@ public sealed class SnapshotValidationException(string message) : Exception(mess
 public enum Visibility { Private, AllUsers }
 
 public sealed record DesignSystemSummary(Guid Id, string Name, string Description, Guid OwnerId, string OwnerName, Visibility Visibility,
-    AccessLevel MyRole, int? LatestRelease, DateTime? LatestReleaseAt, bool HasUnpublishedChanges, DateTime UpdatedAt, int Version);
+    AccessLevel MyRole, int? LatestRelease, DateTime? LatestReleaseAt, bool HasUnpublishedChanges, DateTime UpdatedAt, int Version, long? OwnerAvatarVersion = null);
 
 public sealed record DesignSystemInfo(Guid Id, string Name, string Description);
 

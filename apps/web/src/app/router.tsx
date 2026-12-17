@@ -6,7 +6,7 @@ import { ComponentPage, ComponentsPage, StylesPage } from "../features/component
 import { HomePage, SettingsPage } from "../features/design-systems/index.ts";
 import { DocPage, DocsPage } from "../features/docs/index.ts";
 import { ComparePage, ReleasesPage } from "../features/releases/index.ts";
-import { SharingPage } from "../features/sharing/index.ts";
+import { PeoplePage, SharingPage } from "../features/sharing/index.ts";
 import { TokensPage } from "../features/tokens/index.ts";
 import { AppShell } from "./AppShell.tsx";
 import { DsGate, DsIndex, ReleaseLayout, WorkspaceLayout } from "./DsLayouts.tsx";
@@ -53,6 +53,7 @@ export const router = createBrowserRouter([
                 { path: "releases", element: <ReleasesPage /> },
                 { path: "compare", element: <ComparePage /> },
                 { path: "sharing", element: <SharingPage /> },
+                { path: "people", element: <PeoplePage /> },
                 { path: "settings", element: <SettingsPage /> },
               ],
             },
