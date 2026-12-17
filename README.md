@@ -176,6 +176,12 @@ API settings for containers (environment variables): `ConnectionStrings__Default
 
 `deploy/homedroid/build.sh` installs .NET 10, MariaDB, nginx and Node with `apk`, then builds the API and the web app. `deploy/homedroid/start.sh` runs MariaDB and the API on localhost and nginx on `$PORT` (default 3000), with the same `nginx.conf` as the container. Set `MYSQL_PASSWORD` (letters and numbers only). Data is kept in `/var/lib/composa` (`COMPOSA_DATA`), outside the app folder, so redeploys keep it. Set `CLOUDFLARE_TUNNEL_TOKEN` to also run a Cloudflare Tunnel (public hostname → `http://localhost:$PORT`); it starts and restarts with the app.
 
+**Backups.** `start.sh` also runs `deploy/homedroid/backup.sh`, which dumps the database a minute after start and then once a day into `/var/lib/composa/backups` (`composa-YYYY-MM-DD-HHMM.sql.gz`), keeping the newest 14 (`BACKUP_KEEP`). Uploaded assets live in the database, so a dump is the whole site. A backup on the phone does not survive losing the phone: set `BACKUP_REMOTE` to an rclone destination (for example `r2:composa-backups`, configured with `RCLONE_CONFIG_R2_*` environment variables, ideally through an rclone `crypt` remote so the copy is encrypted) to copy each dump off the device. Run `sh deploy/homedroid/backup.sh once` for a backup on demand. Restore with the app stopped:
+
+```sh
+gunzip -c /var/lib/composa/backups/composa-<date>.sql.gz | mariadb -h 127.0.0.1 -u composa -p composa
+```
+
 ## CI/CD
 
 [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml) runs on every pull request and on pushes to `main`, `development` and `sandbox`:
