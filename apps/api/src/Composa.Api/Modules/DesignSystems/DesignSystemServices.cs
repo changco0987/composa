@@ -56,3 +56,35 @@ internal sealed class DesignSystemCatalog(AppDbContext db, IReleaseInfo releases
         return ds.Id;
     }
 }
+
+internal sealed class UserMemberships(AppDbContext db) : IUserMemberships
+{
+    public Task<int> CountOwnedAsync(Guid userId, CancellationToken ct = default) =>
+        db.Set<DesignSystem>().CountAsync(d => d.OwnerId == userId, ct);
+
+    public Task RemoveUserAsync(Guid userId, CancellationToken ct = default) =>
+        db.Set<DesignSystemMember>().Where(m => m.UserId == userId).ExecuteDeleteAsync(ct);
+}
+
+/// <summary>Who has a design system open right now. Entries expire when their page stops pinging.</summary>
+// shortcut: in-process memory; with several API instances each one only sees its own viewers. Move to Redis or a table then.
+internal sealed class PresenceStore(TimeProvider clock)
+{
+    public static readonly TimeSpan Ttl = TimeSpan.FromSeconds(45);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(Guid Ds, Guid User), (string? Section, DateTimeOffset Seen)> entries = new();
+
+    public void Touch(Guid ds, Guid user, string? section)
+    {
+        var now = clock.GetUtcNow();
+        entries[(ds, user)] = (section, now);
+        foreach (var (k, v) in entries) if (now - v.Seen > Ttl) entries.TryRemove(k, out _); // tiny map: prune on every write
+    }
+
+    public void Leave(Guid ds, Guid user) => entries.TryRemove((ds, user), out _);
+
+    public IEnumerable<(Guid UserId, string? Section)> Here(Guid ds)
+    {
+        var now = clock.GetUtcNow();
+        return entries.Where(e => e.Key.Ds == ds && now - e.Value.Seen <= Ttl).Select(e => (e.Key.User, e.Value.Section)).ToList();
+    }
+}

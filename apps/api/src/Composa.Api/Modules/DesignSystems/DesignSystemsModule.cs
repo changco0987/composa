@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using System.Text.Json.Nodes;
 using Composa.Api.Modules.DesignSystems.Contracts;
 using Composa.Api.Modules.Identity.Contracts;
@@ -13,7 +14,9 @@ public sealed record UpdateDesignSystemRequest(string Name, string? Description,
 public sealed record SetVisibilityRequest(Visibility Visibility);
 public sealed record SetMemberRequest(MemberRole Role);
 public sealed record TransferOwnershipRequest(Guid UserId);
-public sealed record MemberDto(Guid UserId, string Email, string DisplayName, MemberRole Role);
+public sealed record MemberDto(Guid UserId, string Email, string DisplayName, MemberRole Role, long? AvatarVersion);
+public sealed record PresenceRequest(string? Section);
+public sealed record PresenceDto(Guid UserId, string DisplayName, long? AvatarVersion, string? Section);
 public sealed record ActivityDto(DateTime At, string UserName, string Action, string Summary);
 
 public static class DesignSystemsModule
@@ -23,6 +26,9 @@ public static class DesignSystemsModule
         s.AddScoped<IDesignSystemAccess, DesignSystemAccess>();
         s.AddScoped<IDraftActivity, DraftActivity>();
         s.AddScoped<IDesignSystemCatalog, DesignSystemCatalog>();
+        s.AddScoped<IUserMemberships, UserMemberships>();
+        s.TryAddSingleton(TimeProvider.System);
+        s.AddSingleton<PresenceStore>();
         return s;
     }
 
@@ -41,6 +47,8 @@ public static class DesignSystemsModule
         g.MapDelete(one + "/members/{userId:guid}", RemoveMember).RequireAccess(AccessLevel.Owner);
         g.MapPut(one + "/owner", TransferOwnership).RequireAccess(AccessLevel.Owner).ProducesProblem(400).ProducesProblem(403).ProducesProblem(404);
         g.MapGet(one + "/activity", Activity).RequireAccess(AccessLevel.Editor);
+        g.MapPost(one + "/presence", Heartbeat).RequireAccess(AccessLevel.Reader).ProducesProblem(400);
+        g.MapDelete(one + "/presence", Leave).RequireAccess(AccessLevel.Reader);
     }
 
     private static List<string> ValidateName(string? name, string? description)
@@ -135,7 +143,7 @@ public static class DesignSystemsModule
         var members = await db.Set<DesignSystemMember>().AsNoTracking().Where(m => m.DesignSystemId == id).ToListAsync();
         var info = await users.GetUsersAsync(members.Select(m => m.UserId));
         return TypedResults.Ok(members.Where(m => info.ContainsKey(m.UserId))
-            .Select(m => new MemberDto(m.UserId, info[m.UserId].Email, info[m.UserId].DisplayName, m.Role)).OrderBy(m => m.DisplayName).ToArray());
+            .Select(m => new MemberDto(m.UserId, info[m.UserId].Email, info[m.UserId].DisplayName, m.Role, info[m.UserId].AvatarVersion)).OrderBy(m => m.DisplayName).ToArray());
     }
 
     private static async Task<Results<Ok<MemberDto>, ProblemHttpResult>> SetMember(Guid id, Guid userId, SetMemberRequest req, AppDbContext db, IUserDirectory users)
@@ -148,7 +156,7 @@ public static class DesignSystemsModule
         if (m is null) db.Add(new DesignSystemMember { DesignSystemId = id, UserId = userId, Role = req.Role });
         else m.Role = req.Role;
         await db.SaveChangesAsync();
-        return TypedResults.Ok(new MemberDto(userId, user.Email, user.DisplayName, req.Role));
+        return TypedResults.Ok(new MemberDto(userId, user.Email, user.DisplayName, req.Role, user.AvatarVersion));
     }
 
     private static async Task<NoContent> RemoveMember(Guid id, Guid userId, AppDbContext db)
@@ -168,6 +176,7 @@ public static class DesignSystemsModule
             var ds = await db.Set<DesignSystem>().FromSql($"SELECT * FROM DesignSystems WHERE Id = {id} FOR UPDATE").SingleAsync();
             if (ds.OwnerId != me.Id) return Problems.Forbidden("Only the owner can transfer ownership.");
             if (req.UserId == ds.OwnerId) return Problems.BadRequest("That person already owns this design system.");
+            if (!await users.LockAsync(req.UserId)) return Problems.NotFound("User not found"); // pairs with account deletion
             var previous = ds.OwnerId;
             await db.Set<DesignSystemMember>().Where(m => m.DesignSystemId == id && (m.UserId == req.UserId || m.UserId == previous)).ExecuteDeleteAsync();
             ds.OwnerId = req.UserId;
@@ -177,6 +186,28 @@ public static class DesignSystemsModule
             await tx.CommitAsync();
         }
         return TypedResults.Ok(await catalog.GetSummaryAsync(id, AccessLevel.Editor));
+    }
+
+    /// <summary>"I'm here" ping, sent every ~15 s by an open page. Returns everyone else who is here now.</summary>
+    private static async Task<Results<Ok<PresenceDto[]>, ProblemHttpResult>> Heartbeat(Guid id, PresenceRequest req, ICurrentUser me, PresenceStore store, IUserDirectory users)
+    {
+        var section = req.Section is { Length: > 0 } s ? s : null;
+        if (section is { Length: > 40 } || (section is not null && !section.All(c => c is >= 'a' and <= 'z' or '-' or (>= '0' and <= '9'))))
+            return Problems.BadRequest("Section must be a short lowercase name such as \"tokens\".");
+        var self = (await users.GetUsersAsync([me.Id])).GetValueOrDefault(me.Id);
+        if (self?.ShowPresence == true) store.Touch(id, me.Id, section);
+        else store.Leave(id, me.Id); // hidden users are never listed
+        var here = store.Here(id).Where(p => p.UserId != me.Id).ToList();
+        var info = await users.GetUsersAsync(here.Select(p => p.UserId));
+        return TypedResults.Ok(here.Where(p => info.GetValueOrDefault(p.UserId)?.ShowPresence == true)
+            .Select(p => new PresenceDto(p.UserId, info[p.UserId].DisplayName, info[p.UserId].AvatarVersion, p.Section))
+            .OrderBy(p => p.DisplayName).ToArray());
+    }
+
+    private static NoContent Leave(Guid id, ICurrentUser me, PresenceStore store)
+    {
+        store.Leave(id, me.Id);
+        return TypedResults.NoContent();
     }
 
     private static async Task<Ok<ActivityDto[]>> Activity(Guid id, AppDbContext db, IUserDirectory users)

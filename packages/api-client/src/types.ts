@@ -7,6 +7,8 @@ export type { Snapshot, TokenDocument };
 type S = components["schemas"];
 
 export type UserDto = S["UserDto"];
+export type MeDto = S["MeDto"];
+export type PresenceDto = S["PresenceDto"];
 export type Visibility = S["Visibility"];
 export type MyRole = Exclude<S["AccessLevel"], "none">; // the API never returns "none"
 export type MemberRole = S["MemberRole"];
