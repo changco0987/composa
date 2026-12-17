@@ -116,6 +116,12 @@ test("import, edit, publish, share, read-only view", async ({ browser }) => {
   await expect(pageB.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
   await expect(pageB.getByRole("button", { name: "Publish", exact: true })).toHaveCount(0);
   await expect(pageB.getByLabel("Value of color-primary", { exact: true })).toHaveAttribute("readonly", "");
+
+  // B, a viewer, can see who else is in it
+  await pageB.getByRole("navigation", { name: "Release sections" }).getByRole("link", { name: "People", exact: true }).click();
+  const people = pageB.getByRole("list", { name: "People in this design system" });
+  await expect(people.getByRole("listitem")).toHaveCount(2);
+  await expect(people.getByRole("listitem").filter({ hasText: `${nameB} (you)` })).toContainText("Viewer");
   expect(errors).toEqual([]);
 });
 
@@ -323,6 +329,11 @@ test("account settings: picture, name, motion, sign out everywhere", async ({ br
   await profile.getByLabel("Display name", { exact: true }).fill(`Samantha ${stamp}`);
   await profile.getByRole("button", { name: "Save name", exact: true }).click();
   await expect(page.getByRole("banner")).toContainText(`Samantha ${stamp}`);
+
+  // The switch flips straight away (before the save returns) and stays flipped.
+  await profile.getByRole("checkbox", { name: /Show me to others/ }).uncheck();
+  await expect(profile.getByRole("checkbox", { name: /Show me to others/ })).not.toBeChecked();
+  await profile.getByRole("checkbox", { name: /Show me to others/ }).check();
 
   await page.getByRole("region", { name: "Appearance" }).getByLabel(/Reduce motion/).check();
   await expect(page.locator("html")).toHaveClass(/reduce-motion/);
