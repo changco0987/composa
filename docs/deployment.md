@@ -1,0 +1,132 @@
+# Deploying Composa
+
+Three ways to run a release. Release-specific steps (migrations, new settings) are in [release-notes.md](release-notes.md); read the entry for the release first.
+
+Every release reaches `main` through `feature/* → development → sandbox → main`, and only when CI passes. CI publishes the images `ghcr.io/changco0987/composa-api` and `composa-web` tagged `main` / `latest`, `sandbox`, `development` and `sha-<commit>`.
+
+All three ways share these rules:
+
+- **The API updates the database itself** on start (`Database__MigrateOnStartup=true`). Back up first, because migrations can't be undone automatically.
+- **Data-protection keys** sign the sign-in cookies and encrypt two-factor secrets. Keep them with the database: without them everyone is signed out, and two-factor users must sign in with a recovery code.
+- **Health check:** `GET /api/health` returns `{"status":"ok"}` when the API can reach the database.
+
+## 1. Local
+
+### Development (hot reload)
+
+Prerequisites: .NET 10 SDK, Node 22 with pnpm (`corepack enable pnpm`), MySQL 8. The first time, create the database as in the README ("Getting started").
+
+```sh
+git checkout development && git pull
+pnpm install
+(cd apps/api && dotnet tool restore && dotnet tool run dotnet-ef database update --project src/Composa.Api)
+dotnet run --project apps/api/src/Composa.Api   # API → http://localhost:5180
+pnpm dev                                        # web → http://localhost:5175
+```
+
+Check it before you push:
+
+```sh
+dotnet test apps/api && pnpm typecheck && pnpm test
+pnpm --filter web build && (cd apps/web && E2E_PREVIEW=1 npx playwright test)   # needs the API running
+```
+
+### Production build on your machine (Docker)
+
+```sh
+cp .env.example .env                 # set MYSQL_PASSWORD and MYSQL_ROOT_PASSWORD
+docker compose up -d --build         # → http://localhost:8080
+curl -s localhost:8080/api/health
+```
+
+Passkeys work on `localhost`, but not on a LAN IP such as `http://192.168.x.x`: browsers allow passkeys only over HTTPS or on localhost.
+
+## 2. Homedroid (Android phone)
+
+The phone runs Composa without Docker. Homedroid's Deployment module builds the app from Git with `deploy/homedroid/build.sh`, runs it with `deploy/homedroid/start.sh` (MariaDB, the API, nginx and the Cloudflare Tunnel), and redeploys when `main` changes.
+
+### First setup (once)
+
+In Homedroid → Deployment → From Git:
+
+| Field | Value |
+|---|---|
+| Port | `3000` |
+| Repository URL | `https://<read-only token>@github.com/changco0987/composa.git` |
+| Branch | `main` |
+| Runtime | Alpine |
+| Build command | `sh deploy/homedroid/build.sh` |
+| Start command | `sh deploy/homedroid/start.sh` |
+| Redeploy when the branch changes | on |
+
+Environment variables:
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `MYSQL_PASSWORD` | yes | Database password, letters and numbers only |
+| `CLOUDFLARE_TUNNEL_TOKEN` | for public access | Runs the tunnel (public hostname → `http://localhost:3000`) |
+| `BACKUP_REMOTE`, `RCLONE_CONFIG_*` | recommended | Copies the daily dump off the phone (use an rclone `crypt` remote) |
+| `COMPOSA_DATA`, `PORT`, `BACKUP_KEEP` | no | Data folder (default `/var/lib/composa`), port (default 3000), number of dumps kept (default 14) |
+
+The repository token must be read-only: it's stored in Homedroid. Secrets go only in these variables, never in the repository.
+
+### Each release
+
+1. **Back up** in the Homedroid app shell: `sh deploy/homedroid/backup.sh once`. Dumps go to `/var/lib/composa/backups` and, if `BACKUP_REMOTE` is set, also off the phone.
+2. **Merge to `main`** (sandbox → main pull request, all checks green). Homedroid notices within about 5 minutes and rebuilds; the whole redeploy takes about 7 minutes. During the rebuild the site returns 502.
+3. **Check it:**
+   ```sh
+   curl -s https://<your domain>/api/health
+   ```
+   Then sign in with a test account and open the screens the release changed.
+4. **If it fails:** read the build and start logs in Homedroid. To go back, revert the merge on `main` with a pull request; Homedroid redeploys the previous code. If a migration did damage, restore the dump with the app stopped:
+   ```sh
+   gunzip -c /var/lib/composa/backups/composa-<date>.sql.gz | mariadb -h 127.0.0.1 -u composa -p composa
+   ```
+
+The database, uploads and keys live in `/var/lib/composa`, outside the app folder, so redeploys keep them. The keys (`/var/lib/composa/keys`) are not in the dumps: copy them somewhere private after the first start, and again every few months (ASP.NET adds a new key about every 90 days).
+
+## 3. Any other server (Docker)
+
+For a VPS or any Linux host with Docker. Run the images CI published; there is no build on the server.
+
+### First setup (once)
+
+```sh
+git clone https://github.com/changco0987/composa.git && cd composa   # only docker-compose.yml and .env.example are used
+cp .env.example .env              # strong, unique MYSQL_PASSWORD and MYSQL_ROOT_PASSWORD; COMPOSA_TAG=latest
+echo <token with read:packages> | docker login ghcr.io -u <github-user> --password-stdin
+docker compose pull && docker compose up -d
+```
+
+Put TLS in front of port 8080 with a reverse proxy (Caddy, nginx, Traefik or a load balancer):
+
+- Proxy everything to `http://127.0.0.1:8080` and set `X-Forwarded-Proto: https`, so cookies are marked `Secure`.
+- Don't publish the API or database ports; only the web container listens.
+- Passkeys need HTTPS and a stable hostname. If the proxy changes the `Host` header, set `Passkeys__ServerDomain=<your domain>` and `Passkeys__Origins__0=https://<your domain>` on the `api` service.
+- Hosting the web app and the API on different sites isn't supported by the default setup (it needs `Cors__Origins__0` and `SameSite=None` cookies).
+
+### Each release
+
+1. **Back up the database and the keys:**
+   ```sh
+   docker compose exec -T db sh -c 'exec mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction composa' | gzip > composa-$(date +%F-%H%M).sql.gz
+   docker compose cp api:/keys ./keys-backup
+   ```
+2. **Pin the version you're leaving,** so you can return to it: note the running images' `sha-<commit>` tag (from the merge commit, or with `docker compose images`).
+3. **Update:**
+   ```sh
+   git pull                                   # picks up compose file changes, if any
+   docker compose pull && docker compose up -d
+   ```
+4. **Check it:** `curl -s https://<your domain>/api/health`, `docker compose logs api --since 10m` (look for the migration lines and no errors), then sign in and open the screens the release changed.
+5. **Roll back:**
+   ```sh
+   COMPOSA_TAG=sha-<previous commit> docker compose up -d
+   ```
+   If the release's migration is not backward compatible (the release notes say so), restore the dump too:
+   ```sh
+   gunzip -c composa-<date>.sql.gz | docker compose exec -T db sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD" composa'
+   ```
+
+To test a release before production, run the same steps on a second server with `COMPOSA_TAG=sandbox`.
