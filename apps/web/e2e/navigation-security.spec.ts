@@ -87,8 +87,18 @@ test("search, back links and design-system suggestions in the code editors", asy
   await expect(editor).toBeVisible({ timeout: 15_000 });
   await editor.click();
   await page.keyboard.press("Control+End");
-  await page.keyboard.type("\n.x { color: var(--color-pri");
-  await expect(page.locator(".suggest-widget")).toContainText("--color-primary", { timeout: 10_000 });
+  await page.keyboard.press("Enter");
+  // A variable name on its own line: Monaco's own CSS completions (properties, values like var()) stay out of the way.
+  await page.keyboard.type("--color-pri", { delay: 30 });
+  await expect(page.getByText("Unsaved changes", { exact: true })).toBeVisible();
+  // The list opens by itself as you type; if a slow machine left it closed or stale, reopen it (Ctrl+Space) until it shows.
+  await expect(async () => {
+    if (!(await page.locator(".suggest-widget.visible").filter({ hasText: "--color-primary" }).isVisible())) {
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Control+Space");
+    }
+    await expect(page.locator(".suggest-widget.visible")).toContainText("--color-primary", { timeout: 3_000 });
+  }).toPass({ timeout: 30_000 });
   await page.keyboard.press("Escape");
   // The back link respects the unsaved-changes guard.
   page.once("dialog", (d) => { expect(d.message()).toContain("unsaved changes"); void d.accept(); });

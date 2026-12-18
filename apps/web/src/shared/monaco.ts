@@ -33,9 +33,12 @@ for (const language of ["css", "html"]) {
       const ctx = hintContext(before, language);
       if (!ctx) return { suggestions: [] };
       const range = new monaco.Range(position.lineNumber, position.column - ctx.typed.length, position.lineNumber, position.column);
+      // incomplete: ask again on every keystroke. Otherwise Monaco keeps filtering the answer it got at the first "-",
+      // which can be stale (or empty) when the CSS worker is still starting.
       if (ctx.kind === "class")
-        return { suggestions: (hints.classes ?? []).map((c) => ({ label: c, kind: monaco.languages.CompletionItemKind.Class, insertText: c, range, detail: "Shared styles" })) };
+        return { incomplete: true, suggestions: (hints.classes ?? []).map((c) => ({ label: c, kind: monaco.languages.CompletionItemKind.Class, insertText: c, range, detail: "Shared styles" })) };
       return {
+        incomplete: true,
         suggestions: (hints.variables ?? []).map((v) => ({
           label: v.name, insertText: v.name, range, sortText: `0${v.name}`,
           // Colour kind + the value as documentation makes Monaco draw a swatch.
