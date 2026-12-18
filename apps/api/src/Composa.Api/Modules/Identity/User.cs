@@ -11,6 +11,8 @@ public class User
     public string PasswordHash { get; set; } = "";
     public int FailedLoginCount { get; set; }
     public DateTime? LockoutEnd { get; set; }
+    /// <summary>Lockouts in a row since the last successful sign-in; each doubles the next one.</summary>
+    public int LockoutCount { get; set; }
     public DateTime CreatedAt { get; set; }
     /// <summary>Bumped by "sign out everywhere" and password changes; cookies carrying an older value are rejected.</summary>
     public int SessionVersion { get; set; }
@@ -18,6 +20,11 @@ public class User
     public long? AvatarVersion { get; set; }
     /// <summary>Whether others see this user in a design system's "who's here" list.</summary>
     public bool ShowPresence { get; set; } = true;
+    /// <summary>Authenticator-app secret, encrypted with Data Protection (base64). Set during setup; only used once <see cref="TwoFactorEnabled"/>.</summary>
+    public string? TotpSecret { get; set; }
+    public bool TwoFactorEnabled { get; set; }
+    /// <summary>The newest 30-second step whose code was accepted, so a code can't be used twice.</summary>
+    public long LastTotpStep { get; set; }
 }
 
 /// <summary>Profile picture bytes, kept out of Users so user lookups never load them.</summary>
@@ -50,5 +57,6 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         b.Property(x => x.PasswordHash).HasMaxLength(500).IsRequired();
         b.HasIndex(x => x.Email).IsUnique();
         b.Property(x => x.ShowPresence).HasDefaultValue(true);
+        b.Property(x => x.TotpSecret).HasMaxLength(500);
     }
 }

@@ -4,6 +4,7 @@ using Composa.Api.Modules.Identity.Contracts;
 using Composa.Api.Shared;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -14,9 +15,9 @@ public sealed record RegisterRequest(string Email, string DisplayName, string Pa
 public sealed record LoginRequest(string Email, string Password);
 public sealed record UserDto(Guid Id, string Email, string DisplayName, long? AvatarVersion);
 /// <summary>The signed-in user, with their own settings.</summary>
-public sealed record MeDto(Guid Id, string Email, string DisplayName, long? AvatarVersion, bool ShowPresence)
+public sealed record MeDto(Guid Id, string Email, string DisplayName, long? AvatarVersion, bool ShowPresence, bool TwoFactorEnabled)
 {
-    internal static MeDto From(User u) => new(u.Id, u.Email, u.DisplayName, u.AvatarVersion, u.ShowPresence);
+    internal static MeDto From(User u) => new(u.Id, u.Email, u.DisplayName, u.AvatarVersion, u.ShowPresence, u.TwoFactorEnabled);
 }
 
 public static partial class IdentityModule
@@ -50,6 +51,7 @@ public static partial class IdentityModule
             await db.Set<User>().AsNoTracking().SingleOrDefaultAsync(u => u.Id == me.Id) is { } u
                 ? (Results<Ok<MeDto>, ProblemHttpResult>)TypedResults.Ok(MeDto.From(u)) : Problems.Unauthorized());
         auth.MapAccountEndpoints();
+        auth.MapSecurityEndpoints();
         api.MapGet("/users/{userId:guid}/avatar", Avatar).WithTags("Auth").Produces<byte[]>(200, "image/png").ProducesProblem(404);
 
         api.MapGet("/users", async (string? query, ICurrentUser me, AppDbContext db) =>
@@ -84,7 +86,8 @@ public static partial class IdentityModule
         return TypedResults.Ok(MeDto.From(user));
     }
 
-    private static async Task<Results<Ok<MeDto>, ProblemHttpResult>> Login(LoginRequest req, HttpContext ctx, AppDbContext db, IPasswordHasher<User> hasher)
+    /// <summary>Password sign-in. With two-factor on, it doesn't sign in yet: it answers TwoFactorRequired and /login/two-factor finishes.</summary>
+    private static async Task<Results<Ok<LoginResult>, ProblemHttpResult>> Login(LoginRequest req, HttpContext ctx, AppDbContext db, IPasswordHasher<User> hasher, IDataProtectionProvider dp)
     {
         var email = (req.Email ?? "").Trim().ToLowerInvariant();
         var user = await db.Set<User>().SingleOrDefaultAsync(u => u.Email == email);
@@ -101,23 +104,22 @@ public static partial class IdentityModule
 
         if (hasher.VerifyHashedPassword(user, user.PasswordHash, req.Password ?? "") == PasswordVerificationResult.Failed)
         {
-            // Atomic increment: parallel wrong guesses must each count, or the lockout never triggers.
-            var users = db.Set<User>().Where(u => u.Id == user.Id);
-            await users.ExecuteUpdateAsync(s => s.SetProperty(u => u.FailedLoginCount, u => u.FailedLoginCount + 1));
-            if (await users.Select(u => u.FailedLoginCount).SingleAsync() >= MaxFailures)
-            {
-                DateTime? until = DateTime.UtcNow + LockoutTime; // a plain parameter: Pomelo can't translate DateTime + TimeSpan here
-                await users.ExecuteUpdateAsync(s => s.SetProperty(u => u.LockoutEnd, until).SetProperty(u => u.FailedLoginCount, 0));
-            }
+            await RecordFailure(db, user.Id);
             return Problems.Unauthorized();
         }
-        if (user.FailedLoginCount != 0 || user.LockoutEnd != null)
+        // Failures are only forgiven once the whole sign-in succeeds, so code guesses keep counting toward the lockout.
+        if (user.TwoFactorEnabled)
         {
-            user.FailedLoginCount = 0; user.LockoutEnd = null;
+            StartTwoFactor(ctx, dp, user);
+            return TypedResults.Ok(new LoginResult(null, true));
+        }
+        if (user.FailedLoginCount != 0 || user.LockoutEnd != null || user.LockoutCount != 0)
+        {
+            ClearFailures(user);
             await db.SaveChangesAsync();
         }
         await SignIn(ctx, user);
-        return TypedResults.Ok(MeDto.From(user));
+        return TypedResults.Ok(new LoginResult(MeDto.From(user), false));
     }
 
     internal const string SessionClaim = "composa:sv";

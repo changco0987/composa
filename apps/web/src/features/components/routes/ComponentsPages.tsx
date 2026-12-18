@@ -1,8 +1,10 @@
 import type { ComponentInput } from "@composa/api-client";
 import { Pencil, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { cssVariables, type TokenDocument } from "@composa/schemas";
+import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useDraftStyles, useDraftTokens } from "../../../shared/api/hooks.ts";
+import type { EditorHints } from "../../../shared/editorHints.ts";
 import { Button, ConfirmDialog, ErrorBox, Loading, PageTitle } from "../../../shared/ui.tsx";
 import { CodeEditor } from "../../../shared/CodeEditor.tsx";
 import { useUnsavedGuard } from "../../../shared/useUnsavedGuard.ts";
@@ -54,7 +56,7 @@ export function ComponentPage() {
       <PageTitle actions={!isNew && <>
         {!editing && <Button onClick={() => setEditing(true)}><Pencil size={14} />Edit</Button>}
         <Button variant="danger" onClick={() => setConfirm(true)}><Trash2 size={14} />Delete</Button>
-      </>}>{isNew ? "New component" : comp!.name}</PageTitle>
+      </>} back={{ to: `/ds/${id}/components`, label: "Components" }}>{isNew ? "New component" : comp!.name}</PageTitle>
       {editing ? (
         <ComponentForm key={comp?.version ?? "new"} initial={comp ?? blank} doc={doc} styles={css} saving={save.isPending}
           onSave={(input) => save.mutate({ componentId: comp?.id, version: comp?.version, input }, {
@@ -71,19 +73,21 @@ export function StylesPage() {
   const id = useParams().id!;
   const q = useDraftStyles(id);
   const save = useSaveStyles(id);
+  const tokens = useDraftTokens(id).data?.document;
   if (q.isLoading) return <Loading />;
   if (q.error || !q.data) return <ErrorBox error={q.error} />;
-  return <StylesEditor key={q.data.version} css={q.data.css} saving={save.isPending} onSave={(css) => save.mutate({ css, version: q.data.version })} />;
+  return <StylesEditor key={q.data.version} css={q.data.css} tokens={tokens} saving={save.isPending} onSave={(css) => save.mutate({ css, version: q.data.version })} />;
 }
 
-function StylesEditor({ css, onSave, saving }: { css: string; onSave: (c: string) => void; saving: boolean }) {
+function StylesEditor({ css, tokens, onSave, saving }: { css: string; tokens?: TokenDocument; onSave: (c: string) => void; saving: boolean }) {
   const [text, setText] = useState(css);
+  const hints = useMemo<EditorHints>(() => ({ variables: tokens ? cssVariables(tokens) : [] }), [tokens]);
   const dirty = text !== css;
   useUnsavedGuard(dirty);
   return (
     <div>
-      <PageTitle actions={<>{dirty && <Badge tone="amber">Unsaved changes</Badge>}<Button variant="primary" disabled={!dirty || saving || text.length > 512 * 1024} onClick={() => onSave(text)}>Save</Button></>}>Shared styles</PageTitle>
-      <CodeEditor label="Shared styles CSS" language="css" value={text} onChange={setText} height={560} />
+      <PageTitle actions={<>{dirty && <Badge tone="amber">Unsaved changes</Badge>}<Button variant="primary" disabled={!dirty || saving || text.length > 512 * 1024} onClick={() => onSave(text)}>Save</Button></>} back={{ to: "..", label: "Components" }}>Shared styles</PageTitle>
+      <CodeEditor label="Shared styles CSS" language="css" value={text} onChange={setText} height={560} hints={hints} />
     </div>
   );
 }

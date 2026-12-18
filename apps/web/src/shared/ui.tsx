@@ -1,5 +1,6 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { Eye, EyeOff, X } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, X } from "lucide-react";
+import { Link } from "react-router";
 import { forwardRef, useId, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 
 const cx = (...c: (string | false | undefined)[]) => c.filter(Boolean).join(" ");
@@ -100,6 +101,14 @@ export const Loading = ({ label = "Loading…" }: { label?: string }) => (
   </div>
 );
 export const ErrorBox = ({ error }: { error: unknown }) => <p role="alert" className="animate-fade rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error instanceof Error ? error.message : "Something went wrong"}</p>;
-export const PageTitle = ({ children, actions }: { children: ReactNode; actions?: ReactNode }) => (
-  <div className="mb-6 flex flex-wrap items-end justify-between gap-3"><h1 className="display text-[26px] leading-tight sm:text-[36px]">{children}</h1>{actions && <div className="flex flex-wrap gap-2">{actions}</div>}</div>
+/** Page heading. `back` adds a link to the parent page ("← Components"); relative paths like ".." resolve against the URL. */
+export const PageTitle = ({ children, actions, back }: { children: ReactNode; actions?: ReactNode; back?: { to: string; label: string } }) => (
+  <div className="mb-6">
+    {back && (
+      <Link to={back.to} relative="path" className="mb-2 inline-flex items-center gap-1 rounded text-sm text-neutral-600 hover:text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+        <ArrowLeft size={14} aria-hidden />{back.label}
+      </Link>
+    )}
+    <div className="flex flex-wrap items-end justify-between gap-3"><h1 className="display text-[26px] leading-tight sm:text-[36px]">{children}</h1>{actions && <div className="flex flex-wrap gap-2">{actions}</div>}</div>
+  </div>
 );
