@@ -4,6 +4,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useLogout, useMe } from "../features/auth/index.ts";
 import { Avatar } from "../shared/Avatar.tsx";
 import { ThemeToggle } from "../shared/ThemeToggle.tsx";
+import { SearchButton } from "./SearchPalette.tsx";
 import { Button } from "../shared/ui.tsx";
 
 export function Wordmark() {
@@ -45,6 +46,7 @@ export function AppShell() {
         <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-3 px-4 sm:px-6">
           <Wordmark />
           <div className="hidden items-center gap-1 md:flex">
+            <SearchButton />
             <ThemeToggle />
             <NavLink to="/account/api-keys" className={({ isActive }) => `${keysLink} ${isActive ? "bg-neutral-100" : ""}`}><KeyRound size={14} />API keys</NavLink>
             {me.data && (
@@ -56,6 +58,7 @@ export function AppShell() {
             )}
             <Button onClick={signOut}><LogOut size={14} />Sign out</Button>
           </div>
+          <div className="md:hidden"><SearchButton compact /></div>
           <Button ref={toggle} variant="ghost" className="md:hidden" aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} aria-controls="mobile-menu" onClick={() => setOpen((o) => !o)}>
             {open ? <X size={18} /> : <Menu size={18} />}
           </Button>

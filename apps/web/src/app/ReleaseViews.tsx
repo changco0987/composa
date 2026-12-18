@@ -34,7 +34,7 @@ export function ReleaseComponent() {
   if (error || !snapshot) return <ErrorBox error={error ?? new Error("Release not found")} />;
   const c = snapshot.components.find((x) => x.name === name);
   if (!c) return <ErrorBox error={new Error("Component not found")} />;
-  return <div><PageTitle>{c.name}</PageTitle><ComponentDetailView component={c} doc={snapshot.tokens} styles={snapshot.styles} /></div>;
+  return <div><PageTitle back={{ to: "..", label: "Components" }}>{c.name}</PageTitle><ComponentDetailView component={c} doc={snapshot.tokens} styles={snapshot.styles} /></div>;
 }
 
 export function ReleaseDocs() {
@@ -51,7 +51,7 @@ export function ReleaseDoc() {
   if (error || !snapshot) return <ErrorBox error={error ?? new Error("Release not found")} />;
   const d = snapshot.docs.find((x) => x.slug === slug);
   if (!d) return <ErrorBox error={new Error("Page not found")} />;
-  return <div><PageTitle>{d.title}</PageTitle><DocBody page={d} /></div>;
+  return <div><PageTitle back={{ to: "..", label: "Docs" }}>{d.title}</PageTitle><DocBody page={d} /></div>;
 }
 
 export function ReleaseAssets() {

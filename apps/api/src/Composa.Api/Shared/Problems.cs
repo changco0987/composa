@@ -23,7 +23,7 @@ public static class Problems
     public static ProblemHttpResult Forbidden(string detail = "You do not have permission to do this") =>
         TypedResults.Problem(detail, statusCode: 403, title: "Forbidden");
 
-    public static ProblemHttpResult Unauthorized() => TypedResults.Problem("Invalid credentials", statusCode: 401, title: "Unauthorized");
+    public static ProblemHttpResult Unauthorized(string detail = "Invalid credentials") => TypedResults.Problem(detail, statusCode: 401, title: "Unauthorized");
 
     public static ProblemHttpResult EditConflict() =>
         TypedResults.Problem("Someone else changed this since you loaded it.", statusCode: 409, title: "Edit conflict");
