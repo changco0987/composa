@@ -1,19 +1,25 @@
 import type { TokenDocument } from "./tokens.ts";
 
-function declarations(doc: TokenDocument): string[] {
-  const out: string[] = [];
+export type CssVariableKind = "color" | "spacing" | "radius" | "shadow" | "font" | "text";
+export interface CssVariable { name: string; value: string; kind: CssVariableKind }
+
+/** Every CSS custom property the token document defines, as written by tokensToCss (names include the leading --). */
+export function cssVariables(doc: TokenDocument): CssVariable[] {
+  const out: CssVariable[] = [];
   for (const cat of ["color", "spacing", "radius", "shadow"] as const)
-    for (const t of doc[cat]?.tokens ?? []) out.push(`--${t.name}: ${t.value};`);
-  for (const [k, v] of Object.entries(doc.type?.families ?? {})) out.push(`--font-${k}: ${v};`);
+    for (const t of doc[cat]?.tokens ?? []) out.push({ name: `--${t.name}`, value: t.value, kind: cat });
+  for (const [k, v] of Object.entries(doc.type?.families ?? {})) out.push({ name: `--font-${k}`, value: v, kind: "font" });
   for (const g of doc.type?.groups ?? [])
     for (const s of g.styles) {
-      if (s.fontSize != null) out.push(`--text-${s.name}: ${s.fontSize};`);
-      if (s.lineHeight != null) out.push(`--text-${s.name}--line-height: ${s.lineHeight};`);
-      if (s.letterSpacing != null) out.push(`--text-${s.name}--letter-spacing: ${s.letterSpacing};`);
-      if (s.fontWeight != null) out.push(`--text-${s.name}--font-weight: ${s.fontWeight};`);
+      if (s.fontSize != null) out.push({ name: `--text-${s.name}`, value: String(s.fontSize), kind: "text" });
+      if (s.lineHeight != null) out.push({ name: `--text-${s.name}--line-height`, value: String(s.lineHeight), kind: "text" });
+      if (s.letterSpacing != null) out.push({ name: `--text-${s.name}--letter-spacing`, value: String(s.letterSpacing), kind: "text" });
+      if (s.fontWeight != null) out.push({ name: `--text-${s.name}--font-weight`, value: String(s.fontWeight), kind: "text" });
     }
   return out;
 }
+
+const declarations = (doc: TokenDocument) => cssVariables(doc).map((v) => `${v.name}: ${v.value};`);
 
 export function tokensToCss(doc: TokenDocument, selector = ":root"): string {
   return `${selector} {\n${declarations(doc).map((d) => `  ${d}`).join("\n")}\n}\n`;

@@ -1,10 +1,11 @@
 import type { ComponentInput } from "@composa/api-client";
-import type { TokenDocument } from "@composa/schemas";
+import { cssVariables, type TokenDocument } from "@composa/schemas";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { CodeEditor } from "../../../shared/CodeEditor.tsx";
+import { classNamesIn, type EditorHints } from "../../../shared/editorHints.ts";
 import { PreviewFrame } from "../../../shared/PreviewFrame.tsx";
 import { Badge, Button, Field, Input } from "../../../shared/ui.tsx";
 import { useUnsavedGuard } from "../../../shared/useUnsavedGuard.ts";
@@ -19,6 +20,7 @@ type Fields = z.infer<typeof schema>;
 
 export function ComponentForm({ initial, doc, styles, onSave, saving }: { initial: ComponentInput; doc: TokenDocument; styles: string; onSave: (c: ComponentInput) => void; saving?: boolean }) {
   const [html, setHtml] = useState(initial.previewHtml);
+  const hints = useMemo<EditorHints>(() => ({ variables: cssVariables(doc), classes: classNamesIn(styles) }), [doc, styles]);
   const [readme, setReadme] = useState(initial.readme);
   const form = useForm<Fields>({ resolver: zodResolver(schema), defaultValues: { name: initial.name, group: initial.group, subtitle: initial.subtitle ?? "", height: initial.height } });
   const { register, handleSubmit, watch, formState: { errors, isDirty } } = form;
@@ -39,7 +41,7 @@ export function ComponentForm({ initial, doc, styles, onSave, saving }: { initia
         <Field label="Preview height (px)" error={errors.height?.message}>{(id) => <Input id={id} type="number" {...register("height", { valueAsNumber: true })} />}</Field>
       </div>
       <div className="grid gap-3 lg:grid-cols-2">
-        <div><h3 className="mb-1 text-sm font-medium">Preview HTML</h3><CodeEditor label="Preview HTML" language="html" value={html} onChange={setHtml} />{htmlTooBig && <p role="alert" className="text-sm text-red-600">Preview HTML exceeds 200 KB</p>}</div>
+        <div><h3 className="mb-1 text-sm font-medium">Preview HTML</h3><CodeEditor label="Preview HTML" language="html" value={html} onChange={setHtml} hints={hints} />{htmlTooBig && <p role="alert" className="text-sm text-red-600">Preview HTML exceeds 200 KB</p>}</div>
         <div><h3 className="mb-1 text-sm font-medium">README (Markdown)</h3><CodeEditor label="README" language="markdown" value={readme} onChange={setReadme} />{readmeTooBig && <p role="alert" className="text-sm text-red-600">README exceeds 100 KB</p>}</div>
       </div>
       <PreviewFrame title="Live preview" doc={doc} styles={styles} previewHtml={html} height={Number.isFinite(height) ? Math.min(Math.max(height, 40), 2000) : 160} />

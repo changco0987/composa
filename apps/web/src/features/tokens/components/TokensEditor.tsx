@@ -79,7 +79,7 @@ export function TokensEditor({ doc, readOnly = false, onSave, saving }: { doc: T
         <Tabs.Content value="spacing"><SpacingTable doc={draft} readOnly={readOnly} patch={patch} check={check} /></Tabs.Content>
         <Tabs.Content value="radius"><RadiusTable doc={draft} readOnly={readOnly} patch={patch} check={check} /></Tabs.Content>
         <Tabs.Content value="shadow"><ShadowTable doc={draft} readOnly={readOnly} patch={patch} check={check} /></Tabs.Content>
-        <Tabs.Content value="raw"><CodeEditor label="Raw token JSON" language="json" value={raw} onChange={onRaw} height="min(520px, 70dvh)" /></Tabs.Content>
+        <Tabs.Content value="raw"><CodeEditor label="Raw token JSON" language="json" path="tokens.json" value={raw} onChange={onRaw} height="min(520px, 70dvh)" /></Tabs.Content>
       </Tabs.Root>
     </div>
   );

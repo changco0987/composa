@@ -98,7 +98,7 @@ export function ApiKeysPage() {
   const now = Date.now();
   return (
     <div className="max-w-4xl">
-      <PageTitle>API keys</PageTitle>
+      <PageTitle back={{ to: "/account/settings", label: "Account settings" }}>API keys</PageTitle>
       <p className="mb-4 text-sm text-neutral-600">
         Connect AI assistants (Claude Code, Claude Desktop, Cursor, VS Code) to Composa through its MCP server at <code className="rounded bg-neutral-100 px-1">{mcpUrl()}</code>.
         A key acts as you, with your access to each design system. Read-only keys can't change anything.
