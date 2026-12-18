@@ -31,7 +31,21 @@ const ds = (id: string) => `/design-systems/${id}`;
 export const api = {
   auth: {
     register: (b: { email: string; displayName: string; password: string }) => send<T.MeDto>("POST", "/auth/register", b),
-    login: (b: { email: string; password: string }) => send<T.MeDto>("POST", "/auth/login", b),
+    /** With two-factor on, `me` is null and `twoFactorRequired` true: finish with loginTwoFactor. */
+    login: (b: { email: string; password: string }) => send<T.LoginResult>("POST", "/auth/login", b),
+    /** An authenticator-app code or a recovery code, after login answered twoFactorRequired. */
+    loginTwoFactor: (code: string) => send<T.MeDto>("POST", "/auth/login/two-factor", { code }),
+    twoFactorSetup: (password: string) => send<T.TwoFactorSetup>("POST", "/auth/me/two-factor/setup", { password }),
+    twoFactorEnable: (code: string) => send<T.RecoveryCodes>("POST", "/auth/me/two-factor/enable", { code }),
+    twoFactorDisable: (b: { password: string; code: string }) => send<void>("POST", "/auth/me/two-factor/disable", b),
+    newRecoveryCodes: (code: string) => send<T.RecoveryCodes>("POST", "/auth/me/two-factor/recovery-codes", { code }),
+    passkeys: () => get<T.PasskeyDto[]>("/auth/me/passkeys"),
+    /** WebAuthn creation options (JSON form) for adding a passkey; needs the password again. */
+    passkeyOptions: (password: string) => send<Record<string, unknown>>("POST", "/auth/me/passkeys/options", { password }),
+    addPasskey: (b: { name: string; credential: unknown }) => send<T.PasskeyDto>("POST", "/auth/me/passkeys", b),
+    deletePasskey: (id: string) => send<void>("DELETE", `/auth/me/passkeys/${id}`),
+    passkeySignInOptions: () => send<Record<string, unknown>>("POST", "/auth/passkeys/sign-in/options"),
+    passkeySignIn: (credential: unknown) => send<T.MeDto>("POST", "/auth/passkeys/sign-in", { credential }),
     logout: () => send<void>("POST", "/auth/logout"),
     me: () => get<T.MeDto>("/auth/me"),
     updateProfile: (b: { displayName?: string; showPresence?: boolean }) => send<T.MeDto>("PATCH", "/auth/me", b),

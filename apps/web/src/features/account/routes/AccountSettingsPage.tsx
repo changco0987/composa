@@ -8,6 +8,7 @@ import { setReduceMotion, useReduceMotion } from "../../../shared/motion.ts";
 import { setThemePref, useTheme, type ThemePref } from "../../../shared/theme.ts";
 import { toast } from "../../../shared/toast.tsx";
 import { Button, Card, ConfirmDialog, ErrorBox, Field, Input, Loading, PageTitle, PasswordInput } from "../../../shared/ui.tsx";
+import { Security } from "../components/Security.tsx";
 import { useChangeEmail, useChangePassword, useDeleteAccount, useDeleteAvatar, useSignOutOthers, useUpdateProfile, useUploadAvatar } from "../api/queries.ts";
 
 const AVATAR_PX = 256;
@@ -183,16 +184,24 @@ export function AccountSettingsPage() {
   if (me.isLoading) return <Loading />;
   if (me.error || !me.data) return <ErrorBox error={me.error} />;
   return (
-    <div className="max-w-3xl">
-      <PageTitle>Account settings</PageTitle>
-      <Profile me={me.data} />
-      <Email me={me.data} />
-      <Password />
-      <Sessions />
-      <Appearance />
-      <Section title="API keys" description="Personal keys for AI assistants and scripts (MCP).">
-        <Link to="/account/api-keys"><Button><KeyRound size={14} />Manage API keys</Button></Link>
-      </Section>
+    <div className="max-w-3xl lg:max-w-6xl">
+      <PageTitle back={{ to: "/", label: "Design systems" }}>Account settings</PageTitle>
+      {/* Two columns on wide screens: who you are on the left, how you sign in and use the app on the right. */}
+      <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-6">
+        <div>
+          <Profile me={me.data} />
+          <Email me={me.data} />
+          <Password />
+        </div>
+        <div>
+          <Security me={me.data} />
+          <Sessions />
+          <Appearance />
+          <Section title="API keys" description="Personal keys for AI assistants and scripts (MCP).">
+            <Link to="/account/api-keys"><Button><KeyRound size={14} />Manage API keys</Button></Link>
+          </Section>
+        </div>
+      </div>
       <DeleteAccount />
     </div>
   );

@@ -45,7 +45,7 @@ export function ComparePage() {
   const diff = sa.data && sb.data ? diffSnapshots(sa.data, sb.data) : null;
   return (
     <div>
-      <PageTitle>Compare</PageTitle>
+      <PageTitle back={{ to: `/ds/${id}/releases`, label: "Releases" }}>Compare</PageTitle>
       <div className="mb-4 flex flex-wrap gap-4">
         <Field label="From">{(i) => <Select id={i} value={from} onChange={(e) => setA(e.target.value)}>{opts}</Select>}</Field>
         <Field label="To">{(i) => <Select id={i} value={b} onChange={(e) => setB(e.target.value)}>{opts}</Select>}</Field>

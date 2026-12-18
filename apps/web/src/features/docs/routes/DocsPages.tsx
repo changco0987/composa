@@ -38,7 +38,7 @@ export function DocPage() {
       <PageTitle actions={!isNew && <>
         {!editing && <Button onClick={() => setEditing(true)}><Pencil size={14} />Edit</Button>}
         <Button variant="danger" onClick={() => setConfirm(true)}><Trash2 size={14} />Delete</Button>
-      </>}>{isNew ? "New page" : page!.title}</PageTitle>
+      </>} back={{ to: `/ds/${id}/docs`, label: "Docs" }}>{isNew ? "New page" : page!.title}</PageTitle>
       {editing ? (
         <DocForm key={page?.version ?? "new"} initial={page ?? { slug: "", title: "", markdown: "", order: q.data!.length }} saving={save.isPending}
           onSave={(input) => save.mutate({ pageId: page?.id, version: page?.version, input }, {
