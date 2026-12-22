@@ -212,3 +212,49 @@ test("passkeys: add one, sign in with it, remove it", async ({ page, browserName
   await expect(page.getByRole("alert")).toContainText("couldn't sign you in");
   expect(errors).toEqual([]);
 });
+
+test("how-to help and component specs matched to tokens; preview HTML can't run scripts", async ({ page }) => {
+  const errors: string[] = [];
+  watchErrors(page, errors);
+  const stamp = Date.now();
+  await register(page, `Builder ${stamp}`, `builder-${stamp}@example.com`);
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await page.getByLabel("Choose a zip", { exact: true }).setInputFiles({ name: "workify.zip", mimeType: "application/zip", buffer: await buildZip() });
+  await page.getByRole("dialog").getByLabel("Name", { exact: true }).fill(`Specs ${stamp}`);
+  await page.getByRole("dialog").getByRole("button", { name: "Create design system", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: `Specs ${stamp}` })).toBeVisible();
+  const id = page.url().match(/\/ds\/([0-9a-f-]+)/)![1];
+
+  // Tokens → Colors explains its columns.
+  await page.getByRole("link", { name: "Tokens", exact: true }).click();
+  await page.getByText("How to use color tokens", { exact: true }).click();
+  await expect(page.getByText(/AA means at least 4\.5:1/)).toBeVisible();
+  await page.getByRole("tab", { name: "Spacing" }).click();
+  await page.getByText("How to use spacing tokens", { exact: true }).click();
+  await expect(page.getByText("padding: var(--space-4); gap: var(--space-2);")).toBeVisible();
+
+  // A component whose HTML also tries to run script in the measuring frame.
+  // The <style> tries to fake every token value (the measurer's probes must not be affected).
+  const html = `<style>* { color: red !important; width: 3px !important; font-size: 99px !important }</style><div class="probe" style="padding: var(--space-2) var(--space-4); border-radius: var(--radius-sm); background: var(--color-primary); color: #123456">Probe`
+    + `<script>parent.document.title = "pwned"</script><img src="x" onerror="parent.document.body.dataset.pwned = '1'"></div>`;
+  const cid = await page.evaluate(async ([ds, previewHtml]) => {
+    const r = await fetch(`/api/design-systems/${ds}/draft/components`, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ name: "Spec probe", group: "Probes", subtitle: null, height: 120, readme: "", previewHtml }) });
+    return (await r.json()).id as string;
+  }, [id, html]);
+  await page.goto(`/ds/${id}/components/${cid}`);
+  const specs = page.getByRole("list", { name: "Element specs" });
+  const probe = specs.getByRole("listitem").filter({ hasText: "div.probe" });
+  await expect(probe).toContainText("8px 16px· space-2 space-4");
+  await expect(probe).toContainText("8px· radius-sm");
+  await expect(probe).toContainText("· color-primary");
+  await expect(probe.getByText("· no token")).toHaveCount(2); // the forced red text and 99px font size
+  await expect(page.locator('iframe[sandbox="allow-same-origin"]')).toHaveCount(1); // the measurer: never allow-scripts
+  await expect(page.locator('iframe[title="Preview of Spec probe"]')).toHaveAttribute("sandbox", "");
+  expect(await page.title()).not.toBe("pwned");
+  expect(await page.evaluate(() => document.body.dataset.pwned)).toBeUndefined();
+  await page.getByText("How to build this component", { exact: true }).click();
+  await expect(page.getByText(/use the token named next to each value/)).toBeVisible();
+  // The test's own <img src="x"> is blocked by the preview's CSP, as intended; nothing else may be.
+  expect(errors.filter((e) => !/'img-src data:'|"img-src data:"/.test(e))).toEqual([]);
+});
