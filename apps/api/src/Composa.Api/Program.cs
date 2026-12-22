@@ -71,6 +71,13 @@ services.AddRateLimiter(o =>
             PermitLimit = http.RequestServices.GetRequiredService<IConfiguration>().GetValue("RateLimit:AuthPerMinute", 10),
             Window = TimeSpan.FromMinutes(1),
         }));
+    // Imports and exports: a few at a time across the whole server (memory), the rest wait briefly in line, then get 429.
+    o.AddPolicy("heavy", http => RateLimitPartition.GetConcurrencyLimiter("heavy", _ => new ConcurrencyLimiterOptions
+    {
+        PermitLimit = http.RequestServices.GetRequiredService<IConfiguration>().GetValue("RateLimit:HeavyConcurrent", 2),
+        QueueLimit = 8,
+        QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+    }));
     // API-key traffic per client IP: caps key guessing and runaway agents. The MCP tools' own calls to /api are exempt.
     o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(http =>
         !ApiKeyAuthenticationHandler.HasBearer(http.Request) || SelfApi.IsInternal(http.Request)
