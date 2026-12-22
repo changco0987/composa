@@ -18,7 +18,7 @@ const schema = z.object({
 });
 type Fields = z.infer<typeof schema>;
 
-export function ComponentForm({ initial, doc, styles, onSave, saving }: { initial: ComponentInput; doc: TokenDocument; styles: string; onSave: (c: ComponentInput) => void; saving?: boolean }) {
+export function ComponentForm({ initial, doc, styles, onSave, saving, readOnly }: { initial: ComponentInput; doc: TokenDocument; styles: string; onSave: (c: ComponentInput) => void; saving?: boolean; readOnly?: boolean }) {
   const [html, setHtml] = useState(initial.previewHtml);
   const hints = useMemo<EditorHints>(() => ({ variables: cssVariables(doc), classes: classNamesIn(styles) }), [doc, styles]);
   const [readme, setReadme] = useState(initial.readme);
@@ -31,7 +31,7 @@ export function ComponentForm({ initial, doc, styles, onSave, saving }: { initia
   return (
     <form className="space-y-4" onSubmit={handleSubmit((v) => onSave({ ...v, subtitle: v.subtitle || null, previewHtml: html, readme }))}>
       <div className="flex items-center gap-3">
-        <Button type="submit" variant="primary" disabled={saving || htmlTooBig || readmeTooBig}>Save</Button>
+        <Button type="submit" variant="primary" disabled={readOnly || saving || htmlTooBig || readmeTooBig}>Save</Button>
         {dirty && <Badge tone="amber">Unsaved changes</Badge>}
       </div>
       <div className="grid gap-3 md:grid-cols-4">

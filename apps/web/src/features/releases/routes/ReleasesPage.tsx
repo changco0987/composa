@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router";
-import { useReleases } from "../../../shared/api/hooks.ts";
+import { useArchived, useReleases } from "../../../shared/api/hooks.ts";
 import { toast } from "../../../shared/toast.tsx";
 import { Button, Card, ConfirmDialog, ErrorBox, Loading, HowTo, PageTitle } from "../../../shared/ui.tsx";
 import { useRestore } from "../api/queries.ts";
@@ -12,13 +12,14 @@ export function ReleasesPage() {
   const restore = useRestore(id);
   const [publishing, setPublishing] = useState(false);
   const [restoring, setRestoring] = useState<number | null>(null);
+  const archived = useArchived();
   if (q.isLoading) return <Loading />;
   if (q.error) return <ErrorBox error={q.error} />;
   return (
     <div>
       <PageTitle actions={<>
         <Link to={`/ds/${id}/compare`}><Button>Compare</Button></Link>
-        <Button variant="primary" onClick={() => setPublishing(true)}>Publish</Button>
+        <Button variant="primary" disabled={archived} onClick={() => setPublishing(true)}>Publish</Button>
       </>}>Releases</PageTitle>
       <HowTo>
         <ul>
@@ -39,7 +40,7 @@ export function ReleasesPage() {
                 </div>
                 <div className="flex shrink-0 gap-2">
                   <Link to={`/ds/${id}/v/${r.number}/tokens`}><Button>View</Button></Link>
-                  <Button onClick={() => setRestoring(r.number)}>Restore</Button>
+                  <Button disabled={archived} onClick={() => setRestoring(r.number)}>Restore</Button>
                 </div>
               </Card>
             </li>
