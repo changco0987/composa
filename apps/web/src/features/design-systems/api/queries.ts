@@ -70,6 +70,15 @@ export function useUpdateDesignSystem(id: string) {
     onError: (e) => handleMutationError(e, () => qc.invalidateQueries({ queryKey: k.ds(id) })),
   });
 }
+/** Archive (true) or restore (false); the summary everywhere picks up archivedAt, and the home lists reload. */
+export function useSetArchived(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (archived: boolean) => api.designSystems.setArchived(id, archived),
+    onSuccess: (ds) => { qc.setQueryData(k.ds(id), ds); void qc.invalidateQueries({ queryKey: ["design-systems"] }); },
+    onError: (e) => handleMutationError(e),
+  });
+}
 export function useDeleteDesignSystem(id: string) {
   const qc = useQueryClient();
   return useMutation({ mutationFn: () => api.designSystems.remove(id), onSuccess: () => { qc.removeQueries({ queryKey: k.ds(id) }); qc.invalidateQueries({ queryKey: ["design-systems"] }); } });

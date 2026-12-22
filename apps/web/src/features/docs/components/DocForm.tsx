@@ -13,7 +13,7 @@ const schema = z.object({
   order: z.number({ error: "Enter a number" }).int(),
 });
 
-export function DocForm({ initial, onSave, saving }: { initial: DocPageInput; onSave: (d: DocPageInput) => void; saving?: boolean }) {
+export function DocForm({ initial, onSave, saving, readOnly }: { initial: DocPageInput; onSave: (d: DocPageInput) => void; saving?: boolean; readOnly?: boolean }) {
   const [md, setMd] = useState(initial.markdown);
   const { register, handleSubmit, formState: { errors, isDirty } } = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { title: initial.title, slug: initial.slug, order: initial.order } });
   const dirty = isDirty || md !== initial.markdown;
@@ -21,7 +21,7 @@ export function DocForm({ initial, onSave, saving }: { initial: DocPageInput; on
   const tooBig = md.length > 200_000;
   return (
     <form className="space-y-3" onSubmit={handleSubmit((v) => onSave({ ...v, markdown: md }))}>
-      <div className="flex items-center gap-3"><Button type="submit" variant="primary" disabled={saving || tooBig}>Save</Button>{dirty && <Badge tone="amber">Unsaved changes</Badge>}</div>
+      <div className="flex items-center gap-3"><Button type="submit" variant="primary" disabled={readOnly || saving || tooBig}>Save</Button>{dirty && <Badge tone="amber">Unsaved changes</Badge>}</div>
       <div className="grid gap-3 md:grid-cols-3">
         <Field label="Title" error={errors.title?.message}>{(id) => <Input id={id} {...register("title")} />}</Field>
         <Field label="Slug" error={errors.slug?.message}>{(id) => <Input id={id} {...register("slug")} />}</Field>

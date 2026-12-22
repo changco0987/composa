@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useLogout, useMe } from "../features/auth/index.ts";
 import { Avatar } from "../shared/Avatar.tsx";
+import { ScrollToTopButton } from "../shared/ScrollToTop.tsx";
 import { ThemeToggle } from "../shared/ThemeToggle.tsx";
 import { SearchButton } from "./SearchPalette.tsx";
 import { Button } from "../shared/ui.tsx";
@@ -39,7 +40,7 @@ export function AppShell() {
   }, [open]);
 
   const signOut = () => logout.mutate(undefined, { onSuccess: () => nav("/login") });
-  const keysLink = "inline-flex h-10 items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors hover:bg-neutral-100";
+  const keysLink = "inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-sm font-medium transition-colors hover:bg-neutral-100";
   return (
     <div className="min-h-dvh">
       <header ref={header} className="sticky top-0 z-30 border-b border-neutral-200 bg-canvas/85 backdrop-blur-md">
@@ -51,12 +52,12 @@ export function AppShell() {
             <NavLink to="/account/api-keys" className={({ isActive }) => `${keysLink} ${isActive ? "bg-neutral-100" : ""}`}><KeyRound size={14} />API keys</NavLink>
             {me.data && (
               <NavLink to="/account/settings" aria-label="Account settings" title="Account settings"
-                className={({ isActive }) => `${keysLink} max-w-56 ${isActive ? "bg-neutral-100" : ""}`}>
+                className={({ isActive }) => `${keysLink} max-w-40 shrink lg:max-w-56 ${isActive ? "bg-neutral-100" : ""}`}>
                 <Avatar userId={me.data.id} name={me.data.displayName} version={me.data.avatarVersion} size={26} />
                 <span className="truncate text-neutral-600">{me.data.displayName}</span>
               </NavLink>
             )}
-            <Button onClick={signOut}><LogOut size={14} />Sign out</Button>
+            <Button variant="ghost" aria-label="Sign out" title="Sign out" onClick={signOut}><LogOut size={16} /></Button>
           </div>
           <div className="md:hidden"><SearchButton compact /></div>
           <Button ref={toggle} variant="ghost" className="md:hidden" aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} aria-controls="mobile-menu" onClick={() => setOpen((o) => !o)}>
@@ -80,9 +81,10 @@ export function AppShell() {
           </nav>
         )}
       </header>
-      <main className="mx-auto max-w-[1200px] px-4 py-6 sm:px-6 sm:py-10">
+      <main tabIndex={-1} className="mx-auto max-w-[1200px] px-4 py-6 outline-none sm:px-6 sm:py-10">
         <div key={pageKey(pathname)} className="animate-in"><Outlet /></div>
       </main>
+      <ScrollToTopButton />
     </div>
   );
 }

@@ -20,6 +20,9 @@ internal sealed class DesignSystemAccess(AppDbContext db, IReleaseInfo releases)
         if (role == MemberRole.Viewer) return AccessLevel.Viewer;
         return ds.Visibility == Visibility.AllUsers && await releases.HasReleaseAsync(dsId, ct) ? AccessLevel.Reader : AccessLevel.None;
     }
+
+    public Task<bool> IsArchivedAsync(Guid dsId, CancellationToken ct = default) =>
+        db.Set<DesignSystem>().AnyAsync(d => d.Id == dsId && d.ArchivedAt != null, ct);
 }
 
 internal sealed class DraftActivity(AppDbContext db, ICurrentUser me) : IDraftActivity
@@ -37,7 +40,7 @@ internal sealed class DesignSystemCatalog(AppDbContext db, IReleaseInfo releases
     public static DesignSystemSummary ToSummary(DesignSystem d, AccessLevel level, LatestRelease? latest, Dictionary<Guid, UserInfo> owners) =>
         new(d.Id, d.Name, d.Description, d.OwnerId, owners.GetValueOrDefault(d.OwnerId)?.DisplayName ?? "", d.Visibility, level,
             latest?.Number, latest?.PublishedAt, latest is null || d.DraftChangedAt > latest.PublishedAt, d.DraftChangedAt, d.Version,
-            owners.GetValueOrDefault(d.OwnerId)?.AvatarVersion);
+            owners.GetValueOrDefault(d.OwnerId)?.AvatarVersion, d.ArchivedAt);
 
     public async Task<DesignSystemSummary> GetSummaryAsync(Guid id, AccessLevel myRole, CancellationToken ct = default)
     {

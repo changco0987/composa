@@ -3,7 +3,8 @@ import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, us
 import { arrayMove, rectSortingStrategy, SortableContext, sortableKeyboardCoordinates, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { GripVertical, Plus, Upload } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router";
 import { Button, ErrorBox, Loading, PageTitle, Select } from "../../../shared/ui.tsx";
 import { useDesignSystems, useSaveOrder } from "../api/queries.ts";
 import { DesignSystemCard } from "../components/DesignSystemCard.tsx";
@@ -14,6 +15,7 @@ const EMPTY: Record<Scope, string> = {
   mine: "You have no design systems yet.",
   shared: "Nothing has been shared with you.",
   public: "No one has opened a design system to everyone yet.",
+  archived: "Nothing archived.",
 };
 const SORTS = {
   custom: "Custom order",
@@ -65,7 +67,7 @@ function SortableCard({ ds }: { ds: DesignSystemSummary }) {
   );
 }
 
-function Section({ title, scope, note }: { title: string; scope: Scope; note?: string }) {
+function Section({ title, scope, note, hideWhenEmpty }: { title: string; scope: Scope; note?: string; hideWhenEmpty?: boolean }) {
   const q = useDesignSystems(scope);
   const save = useSaveOrder(scope);
   const [sort, setSort] = useSortPref(scope);
@@ -88,6 +90,7 @@ function Section({ title, scope, note }: { title: string; scope: Scope; note?: s
     save.mutate(arrayMove(list, from, to));
   };
   const empty = q.data?.length === 0;
+  if (empty && hideWhenEmpty) return null;
   return (
     <section aria-label={title} className="mb-10">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -125,6 +128,14 @@ function Section({ title, scope, note }: { title: string; scope: Scope; note?: s
 
 export function HomePage() {
   const [dlg, setDlg] = useState<"create" | "import" | null>(null);
+  // ?new=design-system or ?new=import (from the command palette) opens that dialog once.
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    const want = params.get("new");
+    if (!want) return;
+    setParams((p) => { p.delete("new"); return p; }, { replace: true });
+    if (want === "design-system") setDlg("create"); else if (want === "import") setDlg("import");
+  }, [params, setParams]);
   return (
     <div>
       <PageTitle actions={<>
@@ -134,6 +145,7 @@ export function HomePage() {
       <Section title="My design systems" scope="mine" />
       <Section title="Shared with me" scope="shared" />
       <Section title="Public design systems" scope="public" note="Opened to every signed-in user by their owners. You can view published versions and make your own copy." />
+      <Section title="Archived" scope="archived" hideWhenEmpty note="Read-only. The owner can restore one from its Settings." />
       <CreateDialog open={dlg === "create"} onOpenChange={(o) => !o && setDlg(null)} />
       <ImportDialog open={dlg === "import"} onOpenChange={(o) => !o && setDlg(null)} />
     </div>

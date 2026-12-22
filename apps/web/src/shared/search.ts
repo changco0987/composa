@@ -1,4 +1,5 @@
-export interface SearchItem { id: string; label: string; group: string; to: string; hint?: string; keywords?: string }
+/** A result goes to `to`, or runs `run` (a command). */
+export interface SearchItem { id: string; label: string; group: string; to?: string; run?: () => void; hint?: string; keywords?: string }
 
 /**
  * Every word of the query must appear in the label (or keywords); ranked: label starts with the query,
