@@ -92,7 +92,7 @@ New design system default: `{ "name": <name>, "version": 1, "color": { "themes":
 - `components/<Name>/preview.html` (+ optional `README.md`) → component. First line may be `<!-- @dsCard group="Actions" height=96 subtitle="…" -->`: parsed into group/height/subtitle and stripped from `previewHtml`. Defaults: group "Components", height 160. Export writes the header back.
 - `README.md` → doc slug `readme`, order 0. Other top-level `*.md` → slug = file name without extension, title = first `# ` heading or file name. `components/*/README.md` are component readmes, not docs.
 - `assets/<Group>/<file>` → asset. `assets/*/README.md` ignored.
-- Limits: zip ≤ 20 MB, ≤ 1000 entries, total uncompressed ≤ 50 MB (count real bytes while reading, do not trust headers); reject absolute paths, `..`, backslashes; component name `^[A-Za-z0-9 _-]{1,100}$`; unknown files ignored.
+- Limits: zip ≤ 20 MB, ≤ 1000 entries, total uncompressed ≤ 30 MB and per-file caps (tokens.json 512 KB, preview.html 512 KB, bundle.css 1 MB, Markdown 512 KB, assets 2 MB), counting real bytes while reading, never trusting headers; at most 2 imports or exports run at once server-wide (`RateLimit:HeavyConcurrent`); reject absolute paths, `..`, backslashes; component name `^[A-Za-z0-9 _-]{1,100}$`; unknown files ignored.
 
 **Assets**: allowed content types `image/svg+xml, image/png, image/jpeg, image/webp, image/gif, font/woff2`; ≤ 2 MB each. Served with `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox`, and `Content-Disposition: inline; filename=…` for images, `attachment` otherwise.
 

@@ -126,4 +126,40 @@ public class ImportAndCopyTests(ApiFixture api)
         Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
         Assert.Contains("changed the draft", await stale.Content.ReadAsStringAsync());
     }
+
+    [Fact]
+    public async Task A_small_zip_that_expands_into_a_huge_document_is_refused_before_parsing()
+    {
+        var u = await api.NewUserAsync();
+        // Well under 1 MB compressed, 48 MB of tokens.json: parsing it used to cost GBs of memory.
+        var bomb = Zips.Make(("tokens.json", "{\"x\":[" + string.Concat(Enumerable.Repeat("0,", 24_000_000)) + "0]}"));
+        Assert.True(bomb.Length < 1_000_000);
+        foreach (var url in new[] { "/api/design-systems/import/preview", "/api/design-systems/import" })
+        {
+            var res = await u.UploadAsync(url, bomb, "b.zip");
+            Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+            Assert.Contains("expands to more than 30 MB", await res.Content.ReadAsStringAsync());
+        }
+        // Under the total but over the tokens cap (10 MB): refused before it's parsed.
+        var tokens = Zips.Make(("tokens.json", "{\"x\":[" + string.Concat(Enumerable.Repeat("0,", 5_000_000)) + "0]}"));
+        Assert.Contains("tokens.json is larger than 512 KB", await (await u.UploadAsync("/api/design-systems/import/preview", tokens, "t.zip")).Content.ReadAsStringAsync());
+        // A lying header doesn't help: real bytes are counted too (a 600 KB preview, over its 512 KB cap).
+        var big = Zips.Make(("tokens.json", "{}"), ("components/Big/preview.html", new string('a', 600 * 1024)));
+        Assert.Contains("preview.html is larger than", await (await u.UploadAsync("/api/design-systems/import/preview", big, "b.zip")).Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Asset_names_with_quotes_or_control_characters_are_refused()
+    {
+        var u = await api.NewUserAsync();
+        var png = new byte[] { 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a };
+        var zip = Zips.Make(new[] { ("tokens.json", "{}"u8.ToArray()), ("assets/logos/a\"b.png", png) });
+        var res = await u.UploadAsync("/api/design-systems/import/preview", zip, "a.zip");
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+        Assert.Contains("Invalid asset name", await res.Content.ReadAsStringAsync());
+
+        var ds = await u.CreateDesignSystemAsync();
+        var up = await u.UploadAsync($"/api/design-systems/{ds["id"]}/draft/assets", png, "bad\tname.png", ("group", "logos"));
+        Assert.Equal(HttpStatusCode.BadRequest, up.StatusCode);
+    }
 }

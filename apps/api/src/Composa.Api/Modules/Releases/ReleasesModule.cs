@@ -36,23 +36,26 @@ public static class ReleasesModule
     public static void MapReleasesEndpoints(this RouteGroupBuilder api)
     {
         var zipLimit = new RequestSizeLimitAttribute(ZipImporter.MaxZipBytes + 1024 * 1024);
-        api.MapPost("/design-systems/import", Import).WithTags("Design systems").DisableAntiforgery().WithMetadata(zipLimit).ProducesProblem(400).ProducesProblem(413);
-        api.MapPost("/design-systems/import/preview", ImportPreviewEndpoint).WithTags("Design systems").DisableAntiforgery().WithMetadata(zipLimit).ProducesProblem(400).ProducesProblem(413);
-        api.MapPost("/design-systems/{id:guid}/draft/import", ImportIntoDraft).WithTags("Releases").DisableAntiforgery().WithMetadata(zipLimit)
-            .RequireAccess(AccessLevel.Editor).ProducesProblem(400).ProducesProblem(413);
+        // Imports and exports hold a whole design system in memory: only a few at a time across the server ("heavy" in Program.cs).
+        api.MapPost("/design-systems/import", Import).WithTags("Design systems").DisableAntiforgery().WithMetadata(zipLimit).RequireRateLimiting("heavy")
+            .ProducesProblem(400).ProducesProblem(413).ProducesProblem(429);
+        api.MapPost("/design-systems/import/preview", ImportPreviewEndpoint).WithTags("Design systems").DisableAntiforgery().WithMetadata(zipLimit).RequireRateLimiting("heavy")
+            .ProducesProblem(400).ProducesProblem(413).ProducesProblem(429);
+        api.MapPost("/design-systems/{id:guid}/draft/import", ImportIntoDraft).WithTags("Releases").DisableAntiforgery().WithMetadata(zipLimit).RequireRateLimiting("heavy")
+            .RequireAccess(AccessLevel.Editor).ProducesProblem(400).ProducesProblem(413).ProducesProblem(429);
         // Reader so viewers can copy a published version; copying the draft is checked for Editor inside.
         api.MapPost("/design-systems/{id:guid}/copy", Copy).WithTags("Design systems").RequireAccess(AccessLevel.Reader).ProducesProblem(400);
 
         var d = api.MapGroup("/design-systems/{id:guid}/draft").WithTags("Releases");
         d.MapGet("/snapshot", DraftSnapshot).RequireAccess(AccessLevel.Editor);
-        d.MapGet("/export.zip", DraftExport).RequireAccess(AccessLevel.Editor).Produces<byte[]>(200, "application/zip");
+        d.MapGet("/export.zip", DraftExport).RequireAccess(AccessLevel.Editor).RequireRateLimiting("heavy").Produces<byte[]>(200, "application/zip").ProducesProblem(429);
 
         var r = api.MapGroup("/design-systems/{id:guid}/releases").WithTags("Releases");
         r.MapGet("", List).RequireAccess(AccessLevel.Reader);
         r.MapPost("", Publish).RequireAccess(AccessLevel.Editor).ProducesProblem(400).ProducesProblem(409);
         r.MapGet("/{number:int}", Get).RequireAccess(AccessLevel.Reader);
         r.MapGet("/{number:int}/assets/{sha256}", Asset).RequireAccess(AccessLevel.Reader).Produces<byte[]>(200, "application/octet-stream");
-        r.MapGet("/{number:int}/export.zip", Export).RequireAccess(AccessLevel.Reader).Produces<byte[]>(200, "application/zip");
+        r.MapGet("/{number:int}/export.zip", Export).RequireAccess(AccessLevel.Reader).RequireRateLimiting("heavy").Produces<byte[]>(200, "application/zip").ProducesProblem(429);
         r.MapPost("/{number:int}/restore", Restore).RequireAccess(AccessLevel.Editor).ProducesProblem(400);
     }
 
