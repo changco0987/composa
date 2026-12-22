@@ -1,8 +1,11 @@
 import type { TokenDocument } from "@composa/schemas";
+import { useState } from "react";
 import { Link } from "react-router";
 import { Markdown } from "../../../shared/Markdown.tsx";
 import { PreviewFrame } from "../../../shared/PreviewFrame.tsx";
 import { Card } from "../../../shared/ui.tsx";
+import type { ElementSpec } from "../specs.ts";
+import { MeasureFrame, SpecsCard } from "./Specs.tsx";
 
 export interface ComponentView { name: string; group: string; subtitle?: string | null; height: number; readme: string; previewHtml: string }
 
@@ -30,10 +33,15 @@ export function ComponentCatalog<C extends ComponentView>({ components, doc, sty
   );
 }
 
-export function ComponentDetailView({ component: c, doc, styles }: { component: ComponentView; doc: TokenDocument; styles: string }) {
+export function ComponentDetailView({ component: c, doc, styles, editable = false }: { component: ComponentView; doc: TokenDocument; styles: string; editable?: boolean }) {
+  const [specs, setSpecs] = useState<ElementSpec[] | null>(null);
   return (
     <div className="space-y-4">
-      <PreviewFrame title={`Preview of ${c.name}`} doc={doc} styles={styles} previewHtml={c.previewHtml} height={c.height} />
+      <div className="relative">
+        <PreviewFrame title={`Preview of ${c.name}`} doc={doc} styles={styles} previewHtml={c.previewHtml} height={c.height} />
+        <MeasureFrame doc={doc} styles={styles} previewHtml={c.previewHtml} height={c.height} onMeasure={setSpecs} />
+      </div>
+      <SpecsCard specs={specs} editable={editable} />
       {c.readme ? <Card><Markdown>{c.readme}</Markdown></Card> : <p className="text-sm text-neutral-500">No README.</p>}
     </div>
   );

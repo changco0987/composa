@@ -5,6 +5,7 @@ import { CodeEditor } from "../../../shared/CodeEditor.tsx";
 import { Badge, Button } from "../../../shared/ui.tsx";
 import { useUnsavedGuard } from "../../../shared/useUnsavedGuard.ts";
 import { ColorTable, RadiusTable, ShadowTable, SpacingTable, type Check, type Patch } from "./TokenTables.tsx";
+import { tokenHelp } from "./TokenHelp.tsx";
 import { TypeEditor } from "./TypeEditor.tsx";
 
 const tab = "h-11 shrink-0 border-b-2 border-transparent px-3 text-sm font-medium text-neutral-600 transition-colors hover:text-neutral-900 data-[state=active]:border-brand data-[state=active]:text-neutral-900 disabled:opacity-40";
@@ -53,6 +54,7 @@ export function TokensEditor({ doc, readOnly = false, onSave, saving }: { doc: T
   const shown = tabValue === "raw" ? (rawIssues.length > 0 ? rawIssues : visible) : visible;
   const save = () => (issues.length > 0 ? setShowAll(true) : onSave?.(draft));
   const rawBroken = rawIssues.length > 0;
+  const help = useMemo(() => tokenHelp(readOnly), [readOnly]);
 
   return (
     <div>
@@ -74,12 +76,12 @@ export function TokensEditor({ doc, readOnly = false, onSave, saving }: { doc: T
           <Tabs.Trigger className={tab} value="shadow" disabled={rawBroken && tabValue === "raw"}>Shadow</Tabs.Trigger>
           {!readOnly && <Tabs.Trigger className={tab} value="raw">Raw JSON</Tabs.Trigger>}
         </Tabs.List>
-        <Tabs.Content value="color"><ColorTable doc={draft} readOnly={readOnly} patch={patch} check={check} /></Tabs.Content>
-        <Tabs.Content value="type"><TypeEditor doc={draft} readOnly={readOnly} patch={patch} check={check} /></Tabs.Content>
-        <Tabs.Content value="spacing"><SpacingTable doc={draft} readOnly={readOnly} patch={patch} check={check} /></Tabs.Content>
-        <Tabs.Content value="radius"><RadiusTable doc={draft} readOnly={readOnly} patch={patch} check={check} /></Tabs.Content>
-        <Tabs.Content value="shadow"><ShadowTable doc={draft} readOnly={readOnly} patch={patch} check={check} /></Tabs.Content>
-        <Tabs.Content value="raw"><CodeEditor label="Raw token JSON" language="json" path="tokens.json" value={raw} onChange={onRaw} height="min(520px, 70dvh)" /></Tabs.Content>
+        <Tabs.Content value="color">{help.color}<ColorTable doc={draft} readOnly={readOnly} patch={patch} check={check} /></Tabs.Content>
+        <Tabs.Content value="type">{help.type}<TypeEditor doc={draft} readOnly={readOnly} patch={patch} check={check} /></Tabs.Content>
+        <Tabs.Content value="spacing">{help.spacing}<SpacingTable doc={draft} readOnly={readOnly} patch={patch} check={check} /></Tabs.Content>
+        <Tabs.Content value="radius">{help.radius}<RadiusTable doc={draft} readOnly={readOnly} patch={patch} check={check} /></Tabs.Content>
+        <Tabs.Content value="shadow">{help.shadow}<ShadowTable doc={draft} readOnly={readOnly} patch={patch} check={check} /></Tabs.Content>
+        <Tabs.Content value="raw">{help.raw}<CodeEditor label="Raw token JSON" language="json" path="tokens.json" value={raw} onChange={onRaw} height="min(520px, 70dvh)" /></Tabs.Content>
       </Tabs.Root>
     </div>
   );
