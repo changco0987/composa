@@ -28,15 +28,16 @@ public class SecurityTests(ApiFixture api)
 
     private static string CodeAt(byte[] secret, int stepsFromNow) => Totp.Code(secret, Totp.StepAt(DateTime.UtcNow) + stepsFromNow);
 
-    /// <summary>Turns two-factor on; returns the secret and the recovery codes.</summary>
-    private static async Task<(byte[] Secret, string[] Codes)> EnableAsync(TestUser u)
+    /// <summary>Turns two-factor on; returns the secret, the recovery codes and the time step of the code it used.</summary>
+    private static async Task<(byte[] Secret, string[] Codes, long Step)> EnableAsync(TestUser u)
     {
         var setup = (await (await u.Http.PostAsJsonAsync("/api/auth/me/two-factor/setup", new { password = Password })).Content.ReadFromJsonAsync<JsonNode>())!;
         var secret = FromBase32((string)setup["secret"]!);
-        var res = await u.Http.PostAsJsonAsync("/api/auth/me/two-factor/enable", new { code = CodeAt(secret, 0) });
+        var step = Totp.StepAt(DateTime.UtcNow);
+        var res = await u.Http.PostAsJsonAsync("/api/auth/me/two-factor/enable", new { code = Totp.Code(secret, step) });
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         var codes = (await res.Content.ReadFromJsonAsync<JsonNode>())!["codes"]!.AsArray().Select(c => (string)c!).ToArray();
-        return (secret, codes);
+        return (secret, codes, step);
     }
 
     private async Task<HttpClient> PasswordStepAsync(TestUser u)
@@ -76,14 +77,15 @@ public class SecurityTests(ApiFixture api)
         Assert.Equal(HttpStatusCode.BadRequest, (await u.Http.PostAsJsonAsync("/api/auth/me/two-factor/enable", new { code = "000000" })).StatusCode);
         Assert.False((bool)(await u.GetJsonAsync("/api/auth/me"))["twoFactorEnabled"]!); // setup alone changes nothing
 
-        var (secret, codes) = await EnableAsync(u);
+        var (secret, codes, step) = await EnableAsync(u);
         Assert.Equal(10, codes.Distinct().Count());
         Assert.True((bool)(await u.GetJsonAsync("/api/auth/me"))["twoFactorEnabled"]!);
 
-        // The code used to turn it on can't be used again; the next one can.
+        // The code used to turn it on can't be used again; the next one can. Pinned to that code's step, not the clock,
+        // so a 30-second boundary between the two requests doesn't turn "the current code" into an unused one.
         var c = await PasswordStepAsync(u);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await c.PostAsJsonAsync("/api/auth/login/two-factor", new { code = CodeAt(secret, 0) })).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await c.PostAsJsonAsync("/api/auth/login/two-factor", new { code = CodeAt(secret, 1) })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await c.PostAsJsonAsync("/api/auth/login/two-factor", new { code = Totp.Code(secret, step) })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await c.PostAsJsonAsync("/api/auth/login/two-factor", new { code = Totp.Code(secret, step + 1) })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await c.GetAsync("/api/auth/me")).StatusCode);
 
         // A recovery code works once.
@@ -100,7 +102,7 @@ public class SecurityTests(ApiFixture api)
     public async Task Wrong_codes_count_toward_the_lockout()
     {
         var u = await api.NewUserAsync();
-        var (secret, _) = await EnableAsync(u);
+        var (secret, _, _) = await EnableAsync(u);
         var c = await PasswordStepAsync(u);
         for (var i = 0; i < 5; i++)
             Assert.Equal(HttpStatusCode.Unauthorized, (await c.PostAsJsonAsync("/api/auth/login/two-factor", new { code = "000000" })).StatusCode);
@@ -114,7 +116,7 @@ public class SecurityTests(ApiFixture api)
     public async Task The_same_code_sent_twice_at_once_works_only_once()
     {
         var u = await api.NewUserAsync();
-        var (secret, _) = await EnableAsync(u);
+        var (secret, _, _) = await EnableAsync(u);
         var a = await PasswordStepAsync(u); var b = await PasswordStepAsync(u);
         var code = CodeAt(secret, 1);
         var results = await Task.WhenAll(a.PostAsJsonAsync("/api/auth/login/two-factor", new { code }), b.PostAsJsonAsync("/api/auth/login/two-factor", new { code }));
@@ -145,7 +147,7 @@ public class SecurityTests(ApiFixture api)
     public async Task Recovery_codes_still_work_if_the_secret_can_no_longer_be_decrypted()
     {
         var u = await api.NewUserAsync();
-        var (_, codes) = await EnableAsync(u);
+        var (_, codes, _) = await EnableAsync(u);
         await using (var db = Db()) // as if the Data Protection keys were lost
             await db.Set<User>().Where(x => x.Id == u.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.TotpSecret, Convert.ToBase64String(new byte[64])));
         var c = await PasswordStepAsync(u);
@@ -170,7 +172,7 @@ public class SecurityTests(ApiFixture api)
     public async Task Turning_two_factor_off_needs_the_password_and_a_code()
     {
         var u = await api.NewUserAsync();
-        var (_, codes) = await EnableAsync(u);
+        var (_, codes, _) = await EnableAsync(u);
         Assert.Equal(HttpStatusCode.BadRequest, (await u.Http.PostAsJsonAsync("/api/auth/me/two-factor/disable", new { password = "wrong", code = codes[0] })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await u.Http.PostAsJsonAsync("/api/auth/me/two-factor/disable", new { password = Password, code = "000000" })).StatusCode);
 

@@ -1,8 +1,7 @@
 name: PR flow
 
 # Changes move feature/* → development → sandbox → main, always by pull request.
-# Branch protection isn't available for this private repository on the free plan, so this check is the guard:
-# it fails any pull request that skips a stage.
+# Branch rules require this check on development, sandbox and main: it fails any pull request that skips a stage.
 on:
   pull_request:
     types: [opened, edited, reopened, synchronize]

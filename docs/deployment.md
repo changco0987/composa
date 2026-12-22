@@ -43,7 +43,7 @@ Passkeys work on `localhost`, but not on a LAN IP such as `http://192.168.x.x`: 
 
 ## 2. Homedroid (Android phone)
 
-The phone runs Composa without Docker. Homedroid's Deployment module builds the app from Git with `deploy/homedroid/build.sh`, runs it with `deploy/homedroid/start.sh` (MariaDB, the API, nginx and the Cloudflare Tunnel), and redeploys when `main` changes.
+Homedroid is one way to run Composa on an Android phone without Docker. Homedroid's Deployment module builds the app from Git with `deploy/homedroid/build.sh`, runs it with `deploy/homedroid/start.sh` (MariaDB, the API, nginx and the Cloudflare Tunnel), and redeploys when `main` changes.
 
 ### First setup (once)
 
