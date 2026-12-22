@@ -130,8 +130,8 @@ public static class AssetsModule
     {
         group = (group ?? "").Trim();
         var fileName = Path.GetFileName((file.FileName ?? "").Replace('\\', '/'));
-        if (group.Length is < 1 or > 100 || group.Contains('/') || group.Contains('\\') || group.Contains("..")) return Problems.BadRequest("Group must be 1-100 characters without slashes.");
-        if (fileName.Length is < 1 or > 255) return Problems.BadRequest("File name must be 1-255 characters.");
+        if (!AssetRules.IsSafeName(group, 100)) return Problems.BadRequest("Group must be 1-100 characters without slashes, quotes or control characters.");
+        if (!AssetRules.IsSafeName(fileName, 255)) return Problems.BadRequest("File name must be 1-255 characters without quotes or control characters.");
         if (AssetRules.ContentTypeFor(fileName) is not { } type) return Problems.BadRequest("File type not allowed. Use svg, png, jpg, webp, gif or woff2.");
         if (file.Length > AssetRules.MaxBytes) return Problems.BadRequest("Asset is larger than 2 MB.");
         if (await db.Set<Asset>().AnyAsync(a => a.DesignSystemId == id && a.Group == group && a.FileName == fileName))

@@ -29,7 +29,11 @@ public static partial class ZipImporter
 {
     public const long MaxZipBytes = 20L * 1024 * 1024;
     public const int MaxEntries = 1000;
-    public const long MaxUncompressedBytes = 50L * 1024 * 1024;
+    public const long MaxUncompressedBytes = 30L * 1024 * 1024;
+    // Per-file caps, checked before anything is parsed: a few KB of zip can expand into a document that costs GBs to parse.
+    // Bytes, so a little above the character limits the modules enforce later (UTF-8 text is rarely more than 2 bytes a character).
+    private const long MaxTokensBytes = 512 * 1024, MaxMetaBytes = 64 * 1024, MaxCssBytes = 1024 * 1024,
+        MaxPreviewBytes = 512 * 1024, MaxReadmeBytes = 256 * 1024, MaxMarkdownBytes = 512 * 1024;
 
     [GeneratedRegex("^[A-Za-z0-9 _-]{1,100}$")] private static partial Regex ComponentNameRx();
     [GeneratedRegex(@"^\s*<!--\s*@dsCard\b(?<attrs>.*?)-->[ \t]*\r?\n?", RegexOptions.Singleline)] private static partial Regex CardHeaderRx();
@@ -59,11 +63,13 @@ public static partial class ZipImporter
                 if (path.StartsWith("project/", StringComparison.Ordinal)) path = path["project/".Length..];
                 if (!files.TryAdd(path, e)) throw new ImportException($"Duplicate entry in zip: {path}");
             }
-            if (declared > MaxUncompressedBytes) throw new ImportException("The zip expands to more than 50 MB.");
+            if (declared > MaxUncompressedBytes) throw new ImportException("The zip expands to more than 30 MB.");
 
             long budget = MaxUncompressedBytes; // real bytes counted while reading, whatever the headers claim
-            byte[] Read(ZipArchiveEntry e)
+            byte[] Read(ZipArchiveEntry e, long max)
             {
+                var tooBig = $"{e.FullName} is larger than {max / 1024} KB.";
+                if (e.Length > max) throw new ImportException(tooBig);
                 using var s = e.Open();
                 using var ms = new MemoryStream();
                 var buf = new byte[81920];
@@ -71,25 +77,26 @@ public static partial class ZipImporter
                 while ((n = s.Read(buf, 0, buf.Length)) > 0)
                 {
                     budget -= n;
-                    if (budget < 0) throw new ImportException("The zip expands to more than 50 MB.");
+                    if (budget < 0) throw new ImportException("The zip expands to more than 30 MB.");
+                    if (ms.Length + n > max) throw new ImportException(tooBig); // whatever the header claimed
                     ms.Write(buf, 0, n);
                 }
                 return ms.ToArray();
             }
-            string Text(ZipArchiveEntry e) => Encoding.UTF8.GetString(Read(e)).TrimStart('﻿');
+            string Text(ZipArchiveEntry e, long max) => Encoding.UTF8.GetString(Read(e, max)).TrimStart('﻿');
 
             var result = new ImportedSystem();
             if (files.TryGetValue("tokens.json", out var tokens))
             {
-                try { result.Tokens = JsonNode.Parse(Text(tokens)); }
+                try { result.Tokens = JsonNode.Parse(Text(tokens, MaxTokensBytes)); }
                 catch (System.Text.Json.JsonException) { throw new ImportException("tokens.json is not valid JSON."); }
             }
             if (files.TryGetValue("design-system.json", out var meta))
             {
-                try { result.Title = (JsonNode.Parse(Text(meta)) as JsonObject)?["title"]?.GetValue<string>(); }
+                try { result.Title = (JsonNode.Parse(Text(meta, MaxMetaBytes)) as JsonObject)?["title"]?.GetValue<string>(); }
                 catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException) { throw new ImportException("design-system.json is not valid."); }
             }
-            if (files.TryGetValue("components/bundle.css", out var css)) result.Styles = Text(css);
+            if (files.TryGetValue("components/bundle.css", out var css)) result.Styles = Text(css, MaxCssBytes);
 
             foreach (var (path, entry) in files.OrderBy(f => f.Key, StringComparer.Ordinal))
             {
@@ -97,8 +104,8 @@ public static partial class ZipImporter
                 if (parts is ["components", var name, "preview.html"])
                 {
                     if (!ComponentNameRx().IsMatch(name)) throw new ImportException($"Invalid component name: {name}");
-                    var (group, subtitle, height, html) = ParseCard(Text(entry));
-                    var readme = files.TryGetValue($"components/{name}/README.md", out var r) ? Text(r) : "";
+                    var (group, subtitle, height, html) = ParseCard(Text(entry, MaxPreviewBytes));
+                    var readme = files.TryGetValue($"components/{name}/README.md", out var r) ? Text(r, MaxReadmeBytes) : "";
                     result.Components.Add(new ImportedComponent(name, group, subtitle, height, readme, html));
                 }
                 else if (parts is [var md] && md.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
@@ -107,17 +114,15 @@ public static partial class ZipImporter
                     var slug = md.Equals("README.md", StringComparison.Ordinal) ? "readme" : NonSlugRx().Replace(stem.ToLowerInvariant(), "-").Trim('-');
                     if (slug.Length is 0 or > 100) throw new ImportException($"Cannot make a page slug from {md}");
                     if (result.Docs.Any(d => d.Slug == slug)) throw new ImportException($"Two markdown files map to the page slug \"{slug}\".");
-                    var markdown = Text(entry);
+                    var markdown = Text(entry, MaxMarkdownBytes);
                     var heading = markdown.Split('\n').FirstOrDefault(l => l.StartsWith("# "))?.Substring(2).Trim();
                     var title = string.IsNullOrEmpty(heading) ? stem : heading;
                     result.Docs.Add(new ImportedDoc(slug, title.Length > 200 ? title[..200] : title, markdown, slug == "readme" ? 0 : 1));
                 }
                 else if (parts is ["assets", var group, var file] && AssetRules.ContentTypeFor(file) is { } type)
                 {
-                    if (group.Length > 100 || file.Length > 255) throw new ImportException($"Asset path too long: {path}");
-                    if (entry.Length > AssetRules.MaxBytes) throw new ImportException($"Asset {path} is larger than 2 MB.");
-                    var bytes = Read(entry);
-                    if (bytes.Length > AssetRules.MaxBytes) throw new ImportException($"Asset {path} is larger than 2 MB.");
+                    if (!AssetRules.IsSafeName(group, 100) || !AssetRules.IsSafeName(file, 255)) throw new ImportException($"Invalid asset name: {path}");
+                    var bytes = Read(entry, AssetRules.MaxBytes);
                     result.Assets.Add(new ImportedAsset(group, file, type, bytes));
                 }
                 else if (path is not ("tokens.json" or "design-system.json" or "components/bundle.css") && parts is not ["components", _, "README.md"])
