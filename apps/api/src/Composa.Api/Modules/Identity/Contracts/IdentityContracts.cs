@@ -7,7 +7,7 @@ public interface ICurrentUser
     string DisplayName { get; }
 }
 
-public sealed record UserInfo(Guid Id, string Email, string DisplayName, long? AvatarVersion = null, bool ShowPresence = true);
+public sealed record UserInfo(Guid Id, string Email, string DisplayName, long? AvatarVersion = null, bool ShowPresence = true, bool EmailVerified = false);
 
 public interface IUserDirectory
 {

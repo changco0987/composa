@@ -60,6 +60,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -146,6 +156,16 @@
           },
           "404": {
             "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4179,6 +4199,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -4567,6 +4597,12 @@
           "expiresInDays": {
             "type": "integer",
             "format": "int32"
+          },
+          "currentPassword": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -4851,7 +4887,8 @@
           "showPresence",
           "twoFactorEnabled",
           "hasPassword",
-          "googleConnected"
+          "googleConnected",
+          "emailVerified"
         ],
         "type": "object",
         "properties": {
@@ -4882,6 +4919,9 @@
             "type": "boolean"
           },
           "googleConnected": {
+            "type": "boolean"
+          },
+          "emailVerified": {
             "type": "boolean"
           }
         }
@@ -5154,6 +5194,12 @@
           "graceHours": {
             "type": "integer",
             "format": "int32"
+          },
+          "currentPassword": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -5359,7 +5405,8 @@
           "id",
           "email",
           "displayName",
-          "avatarVersion"
+          "avatarVersion",
+          "emailVerified"
         ],
         "type": "object",
         "properties": {
@@ -5368,7 +5415,10 @@
             "format": "uuid"
           },
           "email": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "displayName": {
             "type": "string"
@@ -5379,6 +5429,9 @@
               "integer"
             ],
             "format": "int64"
+          },
+          "emailVerified": {
+            "type": "boolean"
           }
         }
       },

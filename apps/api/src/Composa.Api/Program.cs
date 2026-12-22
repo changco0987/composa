@@ -52,7 +52,7 @@ services.AddAuthentication("composa").AddPolicyScheme("composa", "Cookie or API 
     o.Cookie.HttpOnly = true;
     o.Cookie.SameSite = SameSiteMode.Lax;
     o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
-    o.ExpireTimeSpan = TimeSpan.FromDays(14);
+    o.ExpireTimeSpan = IdentityModule.CookieLifetime;
     o.SlidingExpiration = true;
     o.Events.OnRedirectToLogin = ctx => { ctx.Response.StatusCode = 401; return Task.CompletedTask; };
     o.Events.OnValidatePrincipal = IdentityModule.ValidateSession; // "sign out everywhere" and password changes end older cookies
@@ -78,15 +78,23 @@ services.AddRateLimiter(o =>
         QueueLimit = 8,
         QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
     }));
+    // People search per client IP: finding someone takes a few tries, listing everyone takes thousands.
+    o.AddPolicy("search", http => RateLimitPartition.GetFixedWindowLimiter("search:" + http.Connection.RemoteIpAddress,
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = http.RequestServices.GetRequiredService<IConfiguration>().GetValue("RateLimit:SearchPerMinute", 60), Window = TimeSpan.FromMinutes(1) }));
     // API-key traffic per client IP: caps key guessing and runaway agents. The MCP tools' own calls to /api are exempt.
+    // Browser writes per client IP: a script with a session can't fill the disk or flood the activity log. Reads are free.
+    // (Rate limits run before authentication, so they key on the IP, not the user.)
     o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(http =>
-        !ApiKeyAuthenticationHandler.HasBearer(http.Request) || SelfApi.IsInternal(http.Request)
-            ? RateLimitPartition.GetNoLimiter("none")
-            : RateLimitPartition.GetFixedWindowLimiter(http.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
-            {
-                PermitLimit = http.RequestServices.GetRequiredService<IConfiguration>().GetValue("RateLimit:ApiKeyPerMinute", 600),
-                Window = TimeSpan.FromMinutes(1),
-            }));
+    {
+        var ip = http.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        var config = http.RequestServices.GetRequiredService<IConfiguration>();
+        if (SelfApi.IsInternal(http.Request)) return RateLimitPartition.GetNoLimiter("none");
+        if (ApiKeyAuthenticationHandler.HasBearer(http.Request))
+            return RateLimitPartition.GetFixedWindowLimiter(ip, _ => new FixedWindowRateLimiterOptions { PermitLimit = config.GetValue("RateLimit:ApiKeyPerMinute", 600), Window = TimeSpan.FromMinutes(1) });
+        var m = http.Request.Method;
+        if (HttpMethods.IsGet(m) || HttpMethods.IsHead(m) || HttpMethods.IsOptions(m)) return RateLimitPartition.GetNoLimiter("none");
+        return RateLimitPartition.GetFixedWindowLimiter("write:" + ip, _ => new FixedWindowRateLimiterOptions { PermitLimit = config.GetValue("RateLimit:WritePerMinute", 300), Window = TimeSpan.FromMinutes(1) });
+    });
 });
 
 var corsOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];

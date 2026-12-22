@@ -118,6 +118,7 @@ public static class DesignSystemsModule
         var errors = ValidateName(req.Name, req.Description);
         if (errors.Count > 0) return Problems.Invalid(errors);
         var name = req.Name.Trim();
+        if (await catalog.CannotCreateAsync(me.Id) is { } full) return Problems.BadRequest(full);
         var id = catalog.Create(name, (req.Description ?? "").Trim(), me.Id);
         foreach (var c in contributors) await c.RestoreAsync(id, EmptySnapshotPart(c.Key, name));
         await activity.RecordAsync(id, "design-system.create", $"Created \"{name}\"");
@@ -226,6 +227,9 @@ public static class DesignSystemsModule
             if (ds.OwnerId != me.Id) return Problems.Forbidden("Only the owner can transfer ownership.");
             if (req.UserId == ds.OwnerId) return Problems.BadRequest("That person already owns this design system.");
             if (!await users.LockAsync(req.UserId)) return Problems.NotFound("User not found"); // pairs with account deletion
+            // Anyone can register with any address, so only hand a design system to someone whose email is proven.
+            if (!user.EmailVerified) return Problems.BadRequest($"{user.DisplayName}'s email isn't verified yet. They can verify it by signing in with a Google account that uses that address.");
+            if (await catalog.CannotCreateAsync(req.UserId) is not null) return Problems.BadRequest($"{user.DisplayName} already owns the most design systems allowed ({Quotas.OwnedDesignSystems}).");
             var previous = ds.OwnerId;
             await db.Set<DesignSystemMember>().Where(m => m.DesignSystemId == id && (m.UserId == req.UserId || m.UserId == previous)).ExecuteDeleteAsync();
             ds.OwnerId = req.UserId;

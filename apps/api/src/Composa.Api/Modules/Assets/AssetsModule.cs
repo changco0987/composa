@@ -136,6 +136,9 @@ public static class AssetsModule
         if (file.Length > AssetRules.MaxBytes) return Problems.BadRequest("Asset is larger than 2 MB.");
         if (await db.Set<Asset>().AnyAsync(a => a.DesignSystemId == id && a.Group == group && a.FileName == fileName))
             return Problems.Conflict("Already exists", $"{group}/{fileName} already exists.");
+        var assets = db.Set<Asset>().Where(a => a.DesignSystemId == id);
+        if (await assets.CountAsync() >= Quotas.AssetsPerSystem) return Problems.BadRequest($"A design system can have at most {Quotas.AssetsPerSystem} assets.");
+        if (await assets.SumAsync(a => (long)a.Size) + file.Length > Quotas.AssetBytesPerSystem) return Problems.BadRequest($"A design system's assets can total at most {Quotas.AssetBytesPerSystem / 1024 / 1024} MB.");
 
         await using var ms = new MemoryStream();
         await file.CopyToAsync(ms);

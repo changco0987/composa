@@ -37,16 +37,27 @@ public static partial class IdentityModule
         me.MapDelete("/avatar", DeleteAvatar);
     }
 
-    /// <summary>Cookie check on every request: a cookie issued before "sign out everywhere" or a password change no longer works.</summary>
+    /// <summary>
+    /// Cookie check on every request: the cookie's session must still exist (not signed out) and be from after the last
+    /// "sign out everywhere" or password change. Cookies from before sessions existed carry no session and no longer work.
+    /// </summary>
     public static async Task ValidateSession(CookieValidatePrincipalContext ctx)
     {
         var id = ctx.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
-        var sv = int.TryParse(ctx.Principal?.FindFirstValue(SessionClaim), out var v) ? v : 0; // cookies from before this claim existed count as 0
+        var sv = int.TryParse(ctx.Principal?.FindFirstValue(SessionClaim), out var v) ? v : 0;
         var db = ctx.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
-        var current = Guid.TryParse(id, out var uid)
-            ? await db.Set<User>().AsNoTracking().Where(u => u.Id == uid).Select(u => (int?)u.SessionVersion).SingleOrDefaultAsync()
-            : null;
-        if (current == sv) return;
+        if (Guid.TryParse(id, out var uid) && SessionId(ctx.Principal) is { } sid)
+        {
+            var row = await db.Set<User>().AsNoTracking().Where(u => u.Id == uid)
+                .Select(u => new { u.SessionVersion, Seen = db.Set<UserSession>().Where(s => s.Id == sid && s.UserId == uid).Select(s => (DateTime?)s.LastSeenAt).FirstOrDefault() })
+                .SingleOrDefaultAsync();
+            if (row is { Seen: { } seen } && row.SessionVersion == sv)
+            {
+                var now = DateTime.UtcNow;
+                if (now - seen > TimeSpan.FromHours(1)) await db.Set<UserSession>().Where(s => s.Id == sid).ExecuteUpdateAsync(s => s.SetProperty(x => x.LastSeenAt, now));
+                return;
+            }
+        }
         ctx.RejectPrincipal();
         await ctx.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
     }
@@ -83,6 +94,7 @@ public static partial class IdentityModule
         if (email == u.Email) return TypedResults.Ok(MeDto.From(u));
         if (await db.Set<User>().AnyAsync(x => x.Email == email)) return Problems.Conflict("Email taken", "An account with this email already exists.");
         u.Email = email;
+        u.EmailVerified = false; // proven again by signing in with a Google account that has this address
         try { await db.SaveChangesAsync(); }
         catch (DbUpdateException ex) when (Problems.IsUniqueViolation(ex)) { return Problems.Conflict("Email taken", "An account with this email already exists."); }
         return TypedResults.Ok(MeDto.From(u));
@@ -98,8 +110,9 @@ public static partial class IdentityModule
         if (!HasPassword(u) ? !TakeReauth(ctx, dp, u) : !PasswordOk(hasher, u, req.CurrentPassword))
             return HasPassword(u) ? WrongPassword(u) : Problems.BadRequest("Confirm with Google first, then set your password within 5 minutes.");
         var hash = hasher.HashPassword(u, req.NewPassword);
-        // A changed password ends every other session.
+        // A changed password ends every other session, and revokes API keys: they may have been made by whoever knew the old one.
         if (!await BumpSession(ctx, db, u, hash)) return Problems.Unauthorized();
+        await db.Set<ApiKey>().Where(k => k.UserId == u.Id).ExecuteDeleteAsync();
         return TypedResults.NoContent();
     }
 
@@ -119,6 +132,7 @@ public static partial class IdentityModule
             : await mine.ExecuteUpdateAsync(s => s.SetProperty(x => x.SessionVersion, next).SetProperty(x => x.PasswordHash, newPasswordHash));
         if (n == 0) return false;
         u.SessionVersion = next;
+        await db.Set<UserSession>().Where(s => s.UserId == u.Id).ExecuteDeleteAsync(); // the version already ends them; this tidies up
         await SignIn(ctx, u);
         return true;
     }

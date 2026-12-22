@@ -4,12 +4,15 @@ set -eu
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 DATA=${COMPOSA_DATA:-/var/lib/composa}
 PORT=${PORT:-3000}
+# Only this phone (the tunnel) reaches nginx; set LISTEN=0.0.0.0 to also serve the LAN over plain http.
+LISTEN=${LISTEN:-127.0.0.1}
 # Keep the tunnel token out of the environment of everything started below (API, MariaDB, nginx).
 TUNNEL=${CLOUDFLARE_TUNNEL_TOKEN:-}; unset CLOUDFLARE_TUNNEL_TOKEN
 : "${MYSQL_PASSWORD:?set MYSQL_PASSWORD in the environment variables}"
 case $MYSQL_PASSWORD in *[!A-Za-z0-9]*) echo "MYSQL_PASSWORD: use letters and numbers only" >&2; exit 1 ;; esac
 
 mkdir -p "$DATA/keys" /run/mysqld
+chmod 700 "$DATA/keys" # Data Protection keys: they decrypt sign-in cookies and authenticator secrets
 pids=""; bpid=""
 trap 'kill $pids $bpid 2>/dev/null' EXIT INT TERM
 
@@ -42,7 +45,7 @@ Database__MigrateOnStartup=true ForwardedHeaders__Enabled=true DataProtection__K
 pids="$pids $!"
 
 # Web: the container's nginx.conf, pointed at this port, the built files and the local API
-sed -e "s#listen 8080;#listen $PORT;#" -e "s#root /usr/share/nginx/html;#root $ROOT/apps/web/dist;#" \
+sed -e "s#listen 8080;#listen $LISTEN:$PORT;#" -e "s#root /usr/share/nginx/html;#root $ROOT/apps/web/dist;#" \
     -e "s#http://api:8080#http://127.0.0.1:5180#" "$ROOT/apps/web/nginx.conf" > "$DATA/site.conf"
 cat > "$DATA/nginx.conf" <<CONF
 user root;
@@ -51,7 +54,7 @@ pid $DATA/nginx.pid;
 error_log stderr;
 events {}
 # cloudflared reaches nginx from 127.0.0.1: take the client IP from Cloudflare, or every visitor shares one rate-limit bucket.
-http { include /etc/nginx/mime.types; access_log off; set_real_ip_from 127.0.0.1; real_ip_header CF-Connecting-IP; include $DATA/site.conf; }
+http { include /etc/nginx/mime.types; access_log off; set_real_ip_from 127.0.0.1; set_real_ip_from ::1; real_ip_header CF-Connecting-IP; include $DATA/site.conf; }
 CONF
 nginx -c "$DATA/nginx.conf" -g 'daemon off;' &
 pids="$pids $!"

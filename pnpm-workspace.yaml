@@ -3,3 +3,6 @@ packages:
   - packages/*
 allowBuilds:
   esbuild: true
+overrides:
+  # Monaco bundles an older DOMPurify (GHSA-hrxw-jjj6-2g2j, GHSA-qm7q-q8h9-jg8q).
+  dompurify: ">=3.5.0"

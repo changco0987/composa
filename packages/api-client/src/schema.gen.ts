@@ -63,6 +63,15 @@ export interface paths {
                         "application/problem+json": components["schemas"]["ProblemDetails"];
                     };
                 };
+                /** @description Too Many Requests */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
             };
         };
         delete?: never;
@@ -159,6 +168,15 @@ export interface paths {
                 };
                 /** @description Not Found */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Too Many Requests */
+                429: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -4201,6 +4219,15 @@ export interface paths {
                         "application/json": components["schemas"]["UserDto"][];
                     };
                 };
+                /** @description Too Many Requests */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
             };
         };
         put?: never;
@@ -4361,6 +4388,7 @@ export interface components {
             scope: components["schemas"]["ApiKeyScope"];
             /** Format: int32 */
             expiresInDays: number;
+            currentPassword?: null | string;
         };
         CreateDesignSystemRequest: {
             name: string;
@@ -4455,6 +4483,7 @@ export interface components {
             twoFactorEnabled: boolean;
             hasPassword: boolean;
             googleConnected: boolean;
+            emailVerified: boolean;
         };
         MemberDto: {
             /** Format: uuid */
@@ -4529,6 +4558,7 @@ export interface components {
         RotateApiKeyRequest: {
             /** Format: int32 */
             graceHours: number;
+            currentPassword?: null | string;
         };
         SaveOrderRequest: {
             ids: null | string[];
@@ -4586,10 +4616,11 @@ export interface components {
         UserDto: {
             /** Format: uuid */
             id: string;
-            email: string;
+            email: null | string;
             displayName: string;
             /** Format: int64 */
             avatarVersion: null | number;
+            emailVerified: boolean;
         };
         /** @enum {unknown} */
         Visibility: "private" | "allUsers";

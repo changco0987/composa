@@ -103,7 +103,7 @@ test("import, edit, publish, share, read-only view", async ({ browser }) => {
 
   // Share with B as viewer
   await page.getByRole("link", { name: "Sharing", exact: true }).click();
-  await page.getByLabel("Search by name or email", { exact: true }).fill(nameB);
+  await page.getByLabel("Search by name or full email", { exact: true }).fill(nameB);
   await page.getByRole("button", { name: `Add ${nameB}` }).click();
   await expect(page.getByRole("button", { name: `Remove ${nameB}` })).toBeVisible();
 
@@ -134,6 +134,7 @@ test("API keys: create, connect over MCP, rotate, revoke", async ({ page }) => {
 
   await page.getByRole("link", { name: "API keys", exact: true }).click();
   await page.getByLabel("Key name", { exact: true }).fill("Claude Code");
+  await page.getByLabel("Your password", { exact: true }).fill("Passw0rd!123"); // a key outlives the session, so it takes the password
   await page.getByRole("button", { name: "Create key", exact: true }).click();
   const token = await page.getByLabel("API key", { exact: true }).inputValue();
   expect(token).toMatch(/^cmp_[0-9A-Za-z]{49}$/);
@@ -153,6 +154,7 @@ test("API keys: create, connect over MCP, rotate, revoke", async ({ page }) => {
   // Rotate with no grace period: a new key is shown and the old one stops working.
   await page.getByRole("button", { name: "Rotate Claude Code", exact: true }).first().click();
   await page.getByLabel("Old key stops working", { exact: true }).selectOption("0");
+  await page.getByRole("dialog").getByLabel("Your password", { exact: true }).fill("Passw0rd!123");
   await page.getByRole("button", { name: "Rotate key", exact: true }).click();
   const rotated = await page.getByLabel("API key", { exact: true }).inputValue();
   expect(rotated).not.toBe(token);
@@ -203,7 +205,8 @@ test("phone layout: menu, section tabs, no sideways scrolling", async ({ browser
   await ctx.close();
 });
 
-test("transfer ownership to a member", async ({ browser }) => {
+// A successful handover needs a verified email (a Google sign-in), which the browser tests can't do: the API tests cover it.
+test("ownership can't go to a member whose email isn't verified", async ({ browser }) => {
   const errors: string[] = [];
   const stamp = Date.now();
   const nameB = `Heir ${stamp}`;
@@ -218,17 +221,17 @@ test("transfer ownership to a member", async ({ browser }) => {
   await page.getByLabel("Name", { exact: true }).fill(`Handover ${stamp}`);
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await expect(page).toHaveURL(/\/ds\/[0-9a-f-]+/);
-  const url = page.url().replace(/\/[a-z]+$/, "");
   await page.getByRole("link", { name: "Sharing", exact: true }).click();
-  await page.getByLabel("Search by name or email", { exact: true }).fill(nameB);
+  await page.getByLabel("Search by name or full email", { exact: true }).fill(nameB);
+  await expect(page.getByRole("option").filter({ hasText: nameB })).toContainText("Unverified email");
+  await expect(page.getByRole("option").filter({ hasText: nameB })).not.toContainText("@example.com"); // a name search shows no emails
   await page.getByRole("button", { name: `Add ${nameB}` }).click();
   await page.getByRole("button", { name: `Make ${nameB} the owner` }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Transfer ownership", exact: true }).click();
-  await expect(page.getByText(`Only the owner (${nameB}) can change who has access.`)).toBeVisible();
+  await expect(page.getByText(`${nameB}'s email isn't verified yet`).first()).toBeVisible();
 
-  await pageB.goto(`${url}/sharing`);
-  await expect(pageB.getByRole("heading", { name: "Members" })).toBeVisible();
-  await expect(pageB.getByLabel(`Role of Founder ${stamp}`)).toHaveValue("editor");
+  await page.reload();
+  await expect(page.getByRole("button", { name: `Make ${nameB} the owner` })).toBeVisible(); // still the owner
   expect(errors).toEqual([]);
   await ctxB.close();
 });
@@ -283,7 +286,7 @@ test("people with the same design system open see each other", async ({ browser 
   const url = await createDesignSystem(a, `Together ${stamp}`);
   await a.getByRole("link", { name: "Sharing", exact: true }).click();
   await a.getByLabel("Role for new person", { exact: true }).selectOption("editor"); // viewers only see published versions
-  await a.getByLabel("Search by name or email", { exact: true }).fill(`Bea ${stamp}`);
+  await a.getByLabel("Search by name or full email", { exact: true }).fill(`Bea ${stamp}`);
   await a.getByRole("button", { name: `Add Bea ${stamp}` }).click();
   await expect(a.getByLabel(`Role of Bea ${stamp}`)).toHaveValue("editor");
   await a.getByRole("link", { name: "Tokens", exact: true }).click();

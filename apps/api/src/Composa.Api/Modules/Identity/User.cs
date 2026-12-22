@@ -12,6 +12,8 @@ public class User
     public string PasswordHash { get; set; } = "";
     /// <summary>The connected Google account's permanent ID ("sub"); null when Google isn't connected.</summary>
     public string? GoogleId { get; set; }
+    /// <summary>The address was proven, by Google saying the account it signed in with has this verified email. A changed email starts unverified.</summary>
+    public bool EmailVerified { get; set; }
     public int FailedLoginCount { get; set; }
     public DateTime? LockoutEnd { get; set; }
     /// <summary>Lockouts in a row since the last successful sign-in; each doubles the next one.</summary>
@@ -28,6 +30,27 @@ public class User
     public bool TwoFactorEnabled { get; set; }
     /// <summary>The newest 30-second step whose code was accepted, so a code can't be used twice.</summary>
     public long LastTotpStep { get; set; }
+}
+
+/// <summary>One browser sign-in. The cookie names it, so signing out deletes it and a copy of the cookie stops working.</summary>
+public class UserSession
+{
+    public Guid Id { get; set; }
+    public Guid UserId { get; set; }
+    public DateTime CreatedAt { get; set; }
+    /// <summary>Updated at most hourly; sessions idle longer than the cookie lifetime are deleted at the next sign-in.</summary>
+    public DateTime LastSeenAt { get; set; }
+}
+
+public class UserSessionConfiguration : IEntityTypeConfiguration<UserSession>
+{
+    public void Configure(EntityTypeBuilder<UserSession> b)
+    {
+        b.ToTable("Sessions");
+        b.HasKey(x => x.Id);
+        b.HasIndex(x => x.UserId);
+        b.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+    }
 }
 
 /// <summary>Profile picture bytes, kept out of Users so user lookups never load them.</summary>

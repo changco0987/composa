@@ -13,11 +13,14 @@ namespace Composa.Api.Modules.Identity;
 
 public sealed record RegisterRequest(string Email, string DisplayName, string Password);
 public sealed record LoginRequest(string Email, string Password);
-public sealed record UserDto(Guid Id, string Email, string DisplayName, long? AvatarVersion);
+/// <summary>A user found by search. Email is only shown to someone who typed it in full.</summary>
+public sealed record UserDto(Guid Id, string? Email, string DisplayName, long? AvatarVersion, bool EmailVerified);
 /// <summary>The signed-in user, with their own settings.</summary>
-public sealed record MeDto(Guid Id, string Email, string DisplayName, long? AvatarVersion, bool ShowPresence, bool TwoFactorEnabled, bool HasPassword, bool GoogleConnected)
+public sealed record MeDto(Guid Id, string Email, string DisplayName, long? AvatarVersion, bool ShowPresence, bool TwoFactorEnabled, bool HasPassword, bool GoogleConnected,
+    bool EmailVerified)
 {
-    internal static MeDto From(User u) => new(u.Id, u.Email, u.DisplayName, u.AvatarVersion, u.ShowPresence, u.TwoFactorEnabled, IdentityModule.HasPassword(u), u.GoogleId != null);
+    internal static MeDto From(User u) => new(u.Id, u.Email, u.DisplayName, u.AvatarVersion, u.ShowPresence, u.TwoFactorEnabled, IdentityModule.HasPassword(u), u.GoogleId != null,
+        u.EmailVerified);
 }
 
 public static partial class IdentityModule
@@ -41,8 +44,10 @@ public static partial class IdentityModule
         var auth = api.MapGroup("/auth").WithTags("Auth");
         auth.MapPost("/register", Register).AllowAnonymous().RequireRateLimiting("auth").ProducesProblem(400).ProducesProblem(409).ProducesProblem(429);
         auth.MapPost("/login", Login).AllowAnonymous().RequireRateLimiting("auth").ProducesProblem(401).ProducesProblem(429);
-        auth.MapPost("/logout", async (HttpContext ctx) =>
+        auth.MapPost("/logout", async (HttpContext ctx, AppDbContext db) =>
         {
+            // Delete the session, not just the cookie: a copy of the cookie (another device, a stolen one) stops working too.
+            if (SessionId(ctx.User) is { } sid) await db.Set<UserSession>().Where(s => s.Id == sid).ExecuteDeleteAsync();
             await ctx.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             return TypedResults.NoContent();
         }).AllowAnonymous();
@@ -55,16 +60,18 @@ public static partial class IdentityModule
         auth.MapGoogleEndpoints();
         api.MapGet("/users/{userId:guid}/avatar", Avatar).WithTags("Auth").Produces<byte[]>(200, "image/png").ProducesProblem(404);
 
+        // Names match in part; an email only in full, and only then is it shown, so search can't list everyone's address.
         api.MapGet("/users", async (string? query, ICurrentUser me, AppDbContext db) =>
         {
             var q = (query ?? "").Trim().ToLowerInvariant();
             if (q.Length < 2) return TypedResults.Ok(Array.Empty<UserDto>());
             var like = "%" + q.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
             var rows = await db.Set<User>().AsNoTracking()
-                .Where(u => u.Id != me.Id && (EF.Functions.Like(u.Email, like) || EF.Functions.Like(u.DisplayName, like)))
-                .OrderBy(u => u.DisplayName).Take(10).Select(u => new UserDto(u.Id, u.Email, u.DisplayName, u.AvatarVersion)).ToArrayAsync();
+                .Where(u => u.Id != me.Id && (u.Email == q || EF.Functions.Like(u.DisplayName, like)))
+                .OrderBy(u => u.Email == q ? 0 : 1).ThenBy(u => u.DisplayName).Take(10)
+                .Select(u => new UserDto(u.Id, u.Email == q ? u.Email : null, u.DisplayName, u.AvatarVersion, u.EmailVerified)).ToArrayAsync();
             return TypedResults.Ok(rows);
-        }).WithTags("Auth");
+        }).WithTags("Auth").RequireRateLimiting("search").ProducesProblem(429);
     }
 
     private static async Task<Results<Ok<MeDto>, ProblemHttpResult>> Register(RegisterRequest req, HttpContext ctx, AppDbContext db, IPasswordHasher<User> hasher)
@@ -97,7 +104,7 @@ public static partial class IdentityModule
             hasher.HashPassword(new User(), "timing-equaliser"); // keep unknown-email timing close to a real check
             return Problems.Unauthorized();
         }
-        if (user.LockoutEnd > DateTime.UtcNow || !HasPassword(user))
+        if (user.LockoutEnd > DateTime.UtcNow || PasswordThrottle.IsLocked(user.Id, ctx) || !HasPassword(user))
         {
             // Locked, or Google-only (no password): answer no faster than a real check, so timing reveals neither.
             hasher.HashPassword(user, "timing-equaliser");
@@ -106,7 +113,8 @@ public static partial class IdentityModule
 
         if (!PasswordOk(hasher, user, req.Password))
         {
-            await RecordFailure(db, user.Id);
+            // Counted per account and network, so a stranger's wrong guesses can't lock the owner out. Wrong codes still lock the account.
+            PasswordThrottle.Fail(user.Id, ctx);
             return Problems.Unauthorized();
         }
         // Failures are only forgiven once the whole sign-in succeeds, so code guesses keep counting toward the lockout.
@@ -115,6 +123,7 @@ public static partial class IdentityModule
             StartTwoFactor(ctx, dp, user);
             return TypedResults.Ok(new LoginResult(null, true));
         }
+        PasswordThrottle.Clear(user.Id, ctx);
         if (user.FailedLoginCount != 0 || user.LockoutEnd != null || user.LockoutCount != 0)
         {
             ClearFailures(user);
@@ -124,14 +133,29 @@ public static partial class IdentityModule
         return TypedResults.Ok(new LoginResult(MeDto.From(user), false));
     }
 
-    internal const string SessionClaim = "composa:sv";
+    internal const string SessionClaim = "composa:sv", SessionIdClaim = "composa:sid";
+    internal static readonly TimeSpan CookieLifetime = TimeSpan.FromDays(14);
 
-    internal static Task SignIn(HttpContext ctx, User u) =>
-        ctx.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme,
+    internal static Guid? SessionId(ClaimsPrincipal? p) => Guid.TryParse(p?.FindFirstValue(SessionIdClaim), out var g) ? g : null;
+
+    /// <summary>Starts a session (replacing this browser's previous one) and issues its cookie.</summary>
+    internal static async Task SignIn(HttpContext ctx, User u)
+    {
+        var db = ctx.RequestServices.GetRequiredService<AppDbContext>();
+        var now = DateTime.UtcNow;
+        var previous = SessionId(ctx.User);
+        var idleSince = now - CookieLifetime; // a plain parameter: Pomelo can't translate DateTime - TimeSpan here
+        await db.Set<UserSession>().Where(s => s.UserId == u.Id && (s.Id == previous || s.LastSeenAt < idleSince)).ExecuteDeleteAsync();
+        var session = new UserSession { Id = Guid.NewGuid(), UserId = u.Id, CreatedAt = now, LastSeenAt = now };
+        db.Add(session); // callers have saved their own changes by now
+        await db.SaveChangesAsync();
+        await ctx.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme,
             new ClaimsPrincipal(new ClaimsIdentity(
-                [new Claim(ClaimTypes.NameIdentifier, u.Id.ToString()), new Claim(ClaimTypes.Name, u.DisplayName), new Claim(SessionClaim, u.SessionVersion.ToString())],
+                [new Claim(ClaimTypes.NameIdentifier, u.Id.ToString()), new Claim(ClaimTypes.Name, u.DisplayName), new Claim(SessionClaim, u.SessionVersion.ToString()),
+                 new Claim(SessionIdClaim, session.Id.ToString())],
                 CookieAuthenticationDefaults.AuthenticationScheme)),
             new AuthenticationProperties { IsPersistent = true });
+    }
 }
 
 internal sealed class CurrentUser(IHttpContextAccessor http) : ICurrentUser
@@ -149,6 +173,6 @@ internal sealed class UserDirectory(AppDbContext db) : IUserDirectory
     {
         var set = ids.Distinct().ToList();
         return await db.Set<User>().AsNoTracking().Where(u => set.Contains(u.Id))
-            .Select(u => new UserInfo(u.Id, u.Email, u.DisplayName, u.AvatarVersion, u.ShowPresence)).ToDictionaryAsync(u => u.Id, ct);
+            .Select(u => new UserInfo(u.Id, u.Email, u.DisplayName, u.AvatarVersion, u.ShowPresence, u.EmailVerified)).ToDictionaryAsync(u => u.Id, ct);
     }
 }

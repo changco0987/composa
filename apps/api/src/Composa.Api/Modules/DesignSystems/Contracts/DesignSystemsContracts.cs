@@ -39,6 +39,8 @@ public sealed record DesignSystemInfo(Guid Id, string Name, string Description);
 public interface IDesignSystemCatalog
 {
     Task<DesignSystemInfo?> GetAsync(Guid id, CancellationToken ct = default);
+    /// <summary>Null when the user may create (own) another design system, else the reason they can't.</summary>
+    Task<string?> CannotCreateAsync(Guid ownerId, CancellationToken ct = default);
     /// <summary>Adds a new design system to the context (not saved) and returns its id.</summary>
     Task<DesignSystemSummary> GetSummaryAsync(Guid id, AccessLevel myRole, CancellationToken ct = default);
     Guid Create(string name, string description, Guid ownerId);

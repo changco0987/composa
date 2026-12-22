@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Composa.Api.Modules.Assets.Contracts;
+using Composa.Api.Shared;
 
 namespace Composa.Api.Modules.Releases;
 
@@ -128,6 +129,9 @@ public static partial class ZipImporter
                 else if (path is not ("tokens.json" or "design-system.json" or "components/bundle.css") && parts is not ["components", _, "README.md"])
                     result.Ignored.Add(path);
             }
+            if (result.Components.Count > Quotas.ComponentsPerSystem) throw new ImportException($"The zip has more than {Quotas.ComponentsPerSystem} components.");
+            if (result.Docs.Count > Quotas.DocsPerSystem) throw new ImportException($"The zip has more than {Quotas.DocsPerSystem} Markdown pages.");
+            if (result.Assets.Count > Quotas.AssetsPerSystem) throw new ImportException($"The zip has more than {Quotas.AssetsPerSystem} assets.");
             return result;
         }
     }

@@ -107,6 +107,8 @@ public static partial class DocsModule
     {
         if (Validate(input) is { Count: > 0 } errs) return Problems.Invalid(errs);
         if (await db.Set<DocPage>().AnyAsync(p => p.DesignSystemId == id && p.Slug == input.Slug)) return Problems.Conflict("Slug taken", $"A page with slug \"{input.Slug}\" already exists.");
+        if (await db.Set<DocPage>().CountAsync(p => p.DesignSystemId == id) >= Quotas.DocsPerSystem)
+            return Problems.BadRequest($"A design system can have at most {Quotas.DocsPerSystem} pages.");
         var p = new DocPage { Id = Guid.NewGuid(), DesignSystemId = id };
         Apply(p, input);
         db.Add(p);
