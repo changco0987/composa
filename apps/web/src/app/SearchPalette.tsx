@@ -1,16 +1,21 @@
 import { api, type DesignSystemSummary } from "@composa/api-client";
 import type { Snapshot, TokenDocument } from "@composa/schemas";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Search } from "lucide-react";
+import { useLogout } from "../features/auth/index.ts";
 import { useEffect, useId, useMemo, useState } from "react";
 import { useMatch, useNavigate } from "react-router";
 import { k } from "../shared/api/keys.ts";
+import { handleMutationError } from "../shared/errors.ts";
+import { scrollToTop } from "../shared/ScrollToTop.tsx";
+import { setThemePref } from "../shared/theme.ts";
+import { toast } from "../shared/toast.tsx";
 import { searchItems, type SearchItem } from "../shared/search.ts";
 import { Button, Modal } from "../shared/ui.tsx";
 
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
-const SCOPES = ["mine", "shared", "public"] as const;
-const SCOPE_HINT = { mine: "Yours", shared: "Shared with you", public: "Public" } as const;
+const SCOPES = ["mine", "shared", "public", "archived"] as const;
+const SCOPE_HINT = { mine: "Yours", shared: "Shared with you", public: "Public", archived: "Archived" } as const;
 
 const APP_PAGES: SearchItem[] = [
   { id: "p-home", label: "Design systems", group: "Pages", to: "/", keywords: "home projects list" },
@@ -71,6 +76,45 @@ function useDesignSystemItems(id: string | undefined, enabled: boolean): SearchI
   }, [id, ds, editor, n, comps, docs, tokens, release]);
 }
 
+/** Actions the palette can run: app-wide ones, plus the open design system's when you can edit it. */
+function useCommands(dsId: string | undefined): SearchItem[] {
+  const nav = useNavigate();
+  const qc = useQueryClient();
+  const logout = useLogout();
+  const ds = useQuery({ queryKey: k.ds(dsId ?? ""), queryFn: () => api.designSystems.get(dsId!), enabled: !!dsId }).data;
+  return useMemo(() => {
+    const cmd = (id: string, label: string, action: Pick<SearchItem, "to" | "run">, keywords = "") => ({ id: `cmd-${id}`, label, group: "Commands", keywords, ...action });
+    const items: SearchItem[] = [];
+    if (ds && dsId && (ds.myRole === "owner" || ds.myRole === "editor")) {
+      const base = `/ds/${dsId}`;
+      if (!ds.archivedAt) items.push(
+        cmd("new-component", "New component", { to: `${base}/components/new` }, `add create ${ds.name}`),
+        cmd("new-doc", "New doc page", { to: `${base}/docs/new` }, `add create documentation ${ds.name}`),
+        cmd("publish", "Publish a release", { to: `${base}/releases?publish=1` }, `release version ${ds.name}`),
+      );
+      items.push(cmd("styles", "Open Shared styles", { to: `${base}/components/styles` }, "css"));
+      if (ds.myRole === "owner") items.push(cmd("archive", ds.archivedAt ? `Restore ${ds.name} from the archive` : `Archive ${ds.name}`, {
+        run: () => api.designSystems.setArchived(dsId, !ds.archivedAt).then((r) => {
+          qc.setQueryData(k.ds(dsId), r);
+          void qc.invalidateQueries({ queryKey: ["design-systems"] });
+          toast(r.archivedAt ? "Archived. It's read-only until you restore it" : "Restored from the archive");
+        }, (e) => handleMutationError(e)),
+      }, "archive unarchive restore read-only"));
+    }
+    items.push(
+      cmd("new-ds", "New design system", { to: "/?new=design-system" }, "create add"),
+      cmd("import", "Import a design system", { to: "/?new=import" }, "zip upload"),
+      cmd("theme-light", "Use light theme", { run: () => setThemePref("light") }, "appearance mode"),
+      cmd("theme-dark", "Use dark theme", { run: () => setThemePref("dark") }, "appearance mode night"),
+      cmd("theme-system", "Use system theme", { run: () => setThemePref("system") }, "appearance mode auto"),
+      cmd("top", "Scroll to top", { run: scrollToTop }, "back up"),
+      // mutateAsync: the palette has closed (unmounted) by the time this settles, which would drop mutate()'s own callbacks.
+      cmd("sign-out", "Sign out", { run: () => logout.mutateAsync().then(() => nav("/login"), (e) => handleMutationError(e)) }, "log out logout"),
+    );
+    return items;
+  }, [ds, dsId, qc, logout, nav]);
+}
+
 /** The search button in the top bar, and the search dialog it opens (also Ctrl+K / ⌘K anywhere). */
 export function SearchButton({ compact }: { compact?: boolean }) {
   const [open, setOpen] = useState(false);
@@ -86,8 +130,8 @@ export function SearchButton({ compact }: { compact?: boolean }) {
     <>
       {compact
         ? <Button variant="ghost" aria-label="Search" onClick={() => setOpen(true)}><Search size={18} /></Button>
-        : <Button onClick={() => setOpen(true)} aria-keyshortcuts={isMac ? "Meta+K" : "Control+K"} className="text-neutral-600">
-            <Search size={14} />Search<kbd className="ml-2 rounded border border-neutral-300 px-1.5 text-[11px] font-medium text-neutral-500">{isMac ? "⌘K" : "Ctrl K"}</kbd>
+        : <Button onClick={() => setOpen(true)} aria-keyshortcuts={isMac ? "Meta+K" : "Control+K"} aria-label="Search or run a command" className="w-40 shrink-0 justify-start text-neutral-500 lg:w-80">
+            <Search size={14} className="shrink-0" /><span className="truncate lg:hidden">Search…</span><span className="hidden truncate lg:inline">Search or run a command…</span><kbd className="ml-auto shrink-0 rounded border border-neutral-300 px-1.5 text-[11px] font-medium text-neutral-500">{isMac ? "⌘K" : "Ctrl K"}</kbd>
           </Button>}
       {open && <SearchDialog onClose={() => setOpen(false)} />}
     </>
@@ -102,22 +146,29 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
   const dsId = useMatch("/ds/:id/*")?.params.id;
   const lists = useQueries({ queries: SCOPES.map((s) => ({ queryKey: k.list(s), queryFn: () => api.designSystems.list(s) })) });
   const inside = useDesignSystemItems(dsId, true);
+  const commands = useCommands(dsId);
+  // Commands come last: on an empty query, Enter shouldn't run one by accident.
   const all = useMemo(() => [
     ...inside,
     ...lists.flatMap((l, i) => (l.data ?? []).map((d: DesignSystemSummary) => ({ id: `ds-${d.id}`, label: d.name, group: "Design systems", to: `/ds/${d.id}`, hint: SCOPE_HINT[SCOPES[i]], keywords: d.ownerName }))),
     ...APP_PAGES,
-  ], [inside, lists]);
+    ...commands,
+  ], [commands, inside, lists]);
   const results = useMemo(() => searchItems(all, query), [all, query]);
   useEffect(() => setActive(0), [results]); // data arriving late reorders results: never leave a stale highlight
   const loading = lists.some((l) => l.isLoading);
-  const go = (item: SearchItem | undefined) => { if (item) { onClose(); nav(item.to); } };
+  const go = (item: SearchItem | undefined) => {
+    if (!item) return;
+    onClose();
+    if (item.run) item.run(); else if (item.to) nav(item.to);
+  };
   const optionId = (i: number) => `${listId}-${i}`;
   useEffect(() => { document.getElementById(optionId(active))?.scrollIntoView({ block: "nearest" }); });
 
   return (
-    <Modal open onOpenChange={(o) => !o && onClose()} title="Search" description="Design systems, pages, and the open design system's components, docs and tokens.">
+    <Modal open onOpenChange={(o) => !o && onClose()} title="Search and commands" description="Find design systems, pages, components, docs and tokens, or run a command.">
       <input autoFocus role="combobox" aria-expanded={results.length > 0} aria-controls={listId} aria-autocomplete="list" aria-label="Search"
-        aria-activedescendant={results.length ? optionId(active) : undefined} placeholder="Type to search…" value={query}
+        aria-activedescendant={results.length ? optionId(active) : undefined} placeholder="Type to search or run a command…" value={query}
         className="h-11 w-full rounded-lg border border-neutral-300 bg-surface px-3 text-[15px] outline-none focus-visible:border-accent"
         onChange={(e) => setQuery(e.target.value)}
         onKeyDown={(e) => {

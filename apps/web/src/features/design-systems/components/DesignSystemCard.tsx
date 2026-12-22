@@ -8,6 +8,7 @@ export function StatusBadges({ ds }: { ds: DesignSystemSummary }) {
     <>
       {ds.latestRelease == null ? <Badge>Draft</Badge> : <Badge tone="green">Published v{ds.latestRelease}</Badge>}
       {ds.hasUnpublishedChanges && ds.latestRelease != null && <Badge tone="amber">Unpublished changes</Badge>}
+      {ds.archivedAt && <Badge>Archived</Badge>}
     </>
   );
 }

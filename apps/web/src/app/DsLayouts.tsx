@@ -1,9 +1,9 @@
 import { api, type DesignSystemSummary } from "@composa/api-client";
 import { tokensToCss, toTailwindTheme } from "@composa/schemas";
 import * as Menu from "@radix-ui/react-dropdown-menu";
-import { Copy, Download } from "lucide-react";
+import { Archive, Copy, Download } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, NavLink, Navigate, Outlet, useLocation, useParams } from "react-router";
+import { Link, NavLink, Navigate, Outlet, useLocation, useParams, useSearchParams } from "react-router";
 import { CopyDialog, PresenceStack, StatusBadges } from "../features/design-systems/index.ts";
 import { PublishDialog } from "../features/releases/index.ts";
 import { useDesignSystem, useDraftTokens } from "../shared/api/hooks.ts";
@@ -92,6 +92,14 @@ export function WorkspaceLayout() {
   const ds = useDesignSystem(id).data!;
   const [publishing, setPublishing] = useState(false);
   const [copying, setCopying] = useState(false);
+  const archived = !!ds.archivedAt;
+  // ?publish=1 (from the command palette) opens the publish dialog once.
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    if (params.get("publish") !== "1") return;
+    setParams((p) => { p.delete("publish"); return p; }, { replace: true });
+    if (!archived) setPublishing(true);
+  }, [params, setParams, archived]);
   if (!canEdit(ds)) return <Navigate to={`/ds/${id}`} replace />;
   const links = [["tokens", "Tokens"], ["components", "Components"], ["docs", "Docs"], ["assets", "Assets"], ["releases", "Releases"], ...(ds.myRole === "owner" ? [["sharing", "Sharing"]] : ds.myRole !== "reader" ? [["people", "People"]] : []), ["settings", "Settings"]];
   return (
@@ -99,8 +107,15 @@ export function WorkspaceLayout() {
       <DsHeader id={id} title={ds.name} badges={<StatusBadges ds={ds} />} actions={<>
         <Button onClick={() => setCopying(true)}><Copy size={14} />Make a copy</Button>
         <ExportMenu id={id} name={ds.name} />
-        <Button variant="primary" onClick={() => setPublishing(true)}>Publish</Button>
+        <Button variant="primary" disabled={archived} onClick={() => setPublishing(true)}>Publish</Button>
       </>} />
+      {archived && (
+        <p role="status" className="mb-6 flex flex-wrap items-center gap-2 rounded-xl border border-neutral-300 bg-neutral-100 px-4 py-3 text-sm text-neutral-700">
+          <Archive size={16} aria-hidden />
+          Archived on {new Date(ds.archivedAt!).toLocaleDateString()}. Everything here is read-only.
+          {ds.myRole === "owner" ? <Link to={`/ds/${id}/settings`} className="font-medium underline">Restore it in Settings</Link> : " The owner can restore it."}
+        </p>
+      )}
       <Sections label="Design system sections" links={links} />
       <PublishDialog id={id} open={publishing} onOpenChange={setPublishing} />
       {copying && <CopyDialog id={id} sourceName={ds.name} open onOpenChange={setCopying} />}
@@ -114,7 +129,7 @@ export function ReleaseLayout() {
   const [copying, setCopying] = useState(false);
   return (
     <div>
-      <DsHeader id={id} title={ds.name} badges={<span className="rounded-full bg-green-100 px-2.5 py-1 text-xs font-medium text-green-900">v{n} (read-only)</span>} actions={<>
+      <DsHeader id={id} title={ds.name} badges={<><span className="rounded-full bg-green-100 px-2.5 py-1 text-xs font-medium text-green-900">v{n} (read-only)</span>{ds.archivedAt && <span className="rounded-full bg-neutral-200 px-2.5 py-1 text-xs font-medium text-neutral-900">Archived</span>}</>} actions={<>
         <Button onClick={() => setCopying(true)}><Copy size={14} />Make a copy</Button>
         {canEdit(ds) && <Link to={`/ds/${id}`}><Button>Back to draft</Button></Link>}
         <a href={api.releases.exportUrl(id, Number(n))} download><Button><Download size={14} />Download zip</Button></a>

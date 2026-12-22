@@ -17,6 +17,8 @@ public class DesignSystem
     public DateTime DraftChangedAt { get; set; }
     /// <summary>Optimistic version for PATCH. Checked in the UPDATE's WHERE (not an EF token) so draft activity touching DraftChangedAt never conflicts with it.</summary>
     public int Version { get; set; } = 1;
+    /// <summary>Set while archived: read-only for everyone and listed only under "Archived".</summary>
+    public DateTime? ArchivedAt { get; set; }
 }
 
 public class DesignSystemMember

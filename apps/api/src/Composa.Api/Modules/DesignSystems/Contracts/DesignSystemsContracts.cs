@@ -8,6 +8,8 @@ public enum AccessLevel { None = 0, Reader, Viewer, Editor, Owner }
 public interface IDesignSystemAccess
 {
     Task<AccessLevel> GetLevelAsync(Guid designSystemId, Guid userId, CancellationToken ct = default);
+    /// <summary>Archived design systems are read-only for everyone until the owner restores them.</summary>
+    Task<bool> IsArchivedAsync(Guid designSystemId, CancellationToken ct = default);
 }
 
 public interface IDraftActivity
@@ -30,7 +32,7 @@ public sealed class SnapshotValidationException(string message) : Exception(mess
 public enum Visibility { Private, AllUsers }
 
 public sealed record DesignSystemSummary(Guid Id, string Name, string Description, Guid OwnerId, string OwnerName, Visibility Visibility,
-    AccessLevel MyRole, int? LatestRelease, DateTime? LatestReleaseAt, bool HasUnpublishedChanges, DateTime UpdatedAt, int Version, long? OwnerAvatarVersion = null);
+    AccessLevel MyRole, int? LatestRelease, DateTime? LatestReleaseAt, bool HasUnpublishedChanges, DateTime UpdatedAt, int Version, long? OwnerAvatarVersion = null, DateTime? ArchivedAt = null);
 
 public sealed record DesignSystemInfo(Guid Id, string Name, string Description);
 

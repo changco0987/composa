@@ -85,11 +85,15 @@ test("search, back links and design-system suggestions in the code editors", asy
   await expect(page.getByRole("heading", { level: 1, name: "Shared styles" })).toBeVisible();
   const editor = page.getByRole("group", { name: "Shared styles CSS" }).locator(".monaco-editor").first();
   await expect(editor).toBeVisible({ timeout: 15_000 });
-  await editor.click();
-  await page.keyboard.press("Control+End");
-  await page.keyboard.press("Enter");
   // A variable name on its own line: Monaco's own CSS completions (properties, values like var()) stay out of the way.
-  await page.keyboard.type("--color-pri", { delay: 30 });
+  // A dev server can drop keystrokes while the editor is still loading, so check the line and type it again if needed.
+  await expect(async () => {
+    await editor.click();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("--color-pri", { delay: 30 });
+    await expect(editor.locator(".view-line").filter({ hasText: /^--color-pri$/ })).toHaveCount(1, { timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
   await expect(page.getByText("Unsaved changes", { exact: true })).toBeVisible();
   // The list opens by itself as you type; if a slow machine left it closed or stale, reopen it (Ctrl+Space) until it shows.
   await expect(async () => {
@@ -257,4 +261,71 @@ test("how-to help and component specs matched to tokens; preview HTML can't run 
   await expect(page.getByText(/use the token named next to each value/)).toBeVisible();
   // The test's own <img src="x"> is blocked by the preview's CSP, as intended; nothing else may be.
   expect(errors.filter((e) => !/'img-src data:'|"img-src data:"/.test(e))).toEqual([]);
+});
+
+test("command palette, archiving (read-only, Archived list, restore), back to top", async ({ page }) => {
+  const errors: string[] = [];
+  watchErrors(page, errors);
+  const stamp = Date.now();
+  await register(page, `Archivist ${stamp}`, `archivist-${stamp}@example.com`);
+  const palette = async (query: string, option: string | RegExp) => {
+    await page.keyboard.press("Control+k");
+    await page.getByRole("combobox", { name: "Search" }).fill(query);
+    await page.getByRole("option", { name: option }).first().click();
+  };
+
+  // "New design system" from the palette opens the create dialog.
+  await palette("new design", "New design system");
+  await page.getByRole("dialog").getByLabel("Name", { exact: true }).fill(`Shelf ${stamp}`);
+  await page.getByRole("dialog").getByRole("button", { name: "Create", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: `Shelf ${stamp}` })).toBeVisible();
+  await page.getByRole("link", { name: "Components", exact: true }).click();
+  await expect(page.getByRole("link", { name: "New component" })).toBeVisible();
+
+  // Archive from the palette: everything becomes read-only.
+  await palette("archive", `Archive Shelf ${stamp}`);
+  await expect(page.getByRole("status").filter({ hasText: "Everything here is read-only." })).toBeVisible();
+  await expect(page.getByRole("button", { name: "New component" })).toBeDisabled();
+  await expect(page.getByRole("link", { name: "New component" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Publish", exact: true })).toBeDisabled();
+  await page.getByRole("link", { name: "Tokens", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Import tokens" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Add token" })).toHaveCount(0);
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox", { name: "Search" }).fill("new component");
+  await expect(page.getByRole("option", { name: "New component" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // Home: only under Archived.
+  await page.getByRole("link", { name: "Composa" }).click();
+  await expect(page.getByRole("region", { name: "My design systems" }).getByText(`Shelf ${stamp}`)).toHaveCount(0);
+  const archivedList = page.getByRole("region", { name: "Archived" });
+  await expect(archivedList.getByText(`Shelf ${stamp}`)).toBeVisible();
+  await archivedList.getByText(`Shelf ${stamp}`).click();
+
+  // Restore in Settings.
+  await page.getByRole("link", { name: "Restore it in Settings" }).click();
+  await page.getByRole("button", { name: "Restore", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Everything here is read-only." })).toHaveCount(0);
+  await page.getByRole("link", { name: "Components", exact: true }).click();
+  await expect(page.getByRole("link", { name: "New component" })).toBeVisible();
+  await page.getByRole("link", { name: "Composa" }).click();
+  await expect(page.getByRole("region", { name: "My design systems" }).getByText(`Shelf ${stamp}`)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Archived" })).toHaveCount(0);
+
+  // Back to top appears after scrolling down a long page.
+  await page.goto("/account/settings");
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await page.mouse.wheel(0, 3000);
+  const top = page.getByRole("button", { name: "Back to top" });
+  await expect(top).toBeVisible();
+  await top.click();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  await expect(top).toHaveCount(0);
+
+  // Sign out is a simple icon button, still named for screen readers; the palette signs out too.
+  await expect(page.getByRole("button", { name: "Sign out", exact: true })).toBeVisible();
+  await palette("sign out", "Sign out");
+  await expect(page).toHaveURL(/\/login$/);
+  expect(errors).toEqual([]);
 });

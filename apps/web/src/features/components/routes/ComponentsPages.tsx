@@ -3,7 +3,7 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import { cssVariables, type TokenDocument } from "@composa/schemas";
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { useDraftStyles, useDraftTokens } from "../../../shared/api/hooks.ts";
+import { useArchived, useDraftStyles, useDraftTokens } from "../../../shared/api/hooks.ts";
 import type { EditorHints } from "../../../shared/editorHints.ts";
 import { Button, ConfirmDialog, ErrorBox, Loading, HowTo, PageTitle } from "../../../shared/ui.tsx";
 import { CodeEditor } from "../../../shared/CodeEditor.tsx";
@@ -21,13 +21,15 @@ function useAssets(id: string) {
 export function ComponentsPage() {
   const id = useParams().id!;
   const { comps, tokens, styles, loading, error } = useAssets(id);
+  const archived = useArchived();
   if (loading) return <Loading />;
   if (error) return <ErrorBox error={error} />;
   return (
     <div>
       <PageTitle actions={<>
         <Link to={`/ds/${id}/components/styles`}><Button>Shared styles</Button></Link>
-        <Link to={`/ds/${id}/components/new`}><Button variant="primary"><Plus size={14} />New component</Button></Link>
+        {archived ? <Button variant="primary" disabled><Plus size={14} />New component</Button>
+          : <Link to={`/ds/${id}/components/new`}><Button variant="primary"><Plus size={14} />New component</Button></Link>}
       </>}>Components</PageTitle>
       <HowTo>
         <ul>
@@ -53,6 +55,7 @@ export function ComponentPage() {
   const del = useDeleteComponent(id);
   const [editing, setEditing] = useState(cid === "new");
   const [confirm, setConfirm] = useState(false);
+  const archived = useArchived();
   if (loading) return <Loading />;
   if (error) return <ErrorBox error={error} />;
   const isNew = cid === "new";
@@ -62,10 +65,10 @@ export function ComponentPage() {
   return (
     <div>
       <PageTitle actions={!isNew && <>
-        {!editing && <Button onClick={() => setEditing(true)}><Pencil size={14} />Edit</Button>}
-        <Button variant="danger" onClick={() => setConfirm(true)}><Trash2 size={14} />Delete</Button>
+        {!editing && <Button disabled={archived} onClick={() => setEditing(true)}><Pencil size={14} />Edit</Button>}
+        <Button variant="danger" disabled={archived} onClick={() => setConfirm(true)}><Trash2 size={14} />Delete</Button>
       </>} back={{ to: `/ds/${id}/components`, label: "Components" }}>{isNew ? "New component" : comp!.name}</PageTitle>
-      {editing && (
+      {editing && !archived && (
         <HowTo title="How to fill in a component">
           <dl>
             <dt>Name</dt><dd>What the component is called, such as Primary button.</dd>
@@ -79,7 +82,7 @@ export function ComponentPage() {
         </HowTo>
       )}
       {editing ? (
-        <ComponentForm key={comp?.version ?? "new"} initial={comp ?? blank} doc={doc} styles={css} saving={save.isPending}
+        <ComponentForm key={comp?.version ?? "new"} initial={comp ?? blank} doc={doc} styles={css} saving={save.isPending} readOnly={archived}
           onSave={(input) => save.mutate({ componentId: comp?.id, version: comp?.version, input }, {
             onSuccess: (r) => { if (isNew) nav(`/ds/${id}/components/${r.id}`, { replace: true }); else setEditing(false); },
           })} />
@@ -95,24 +98,25 @@ export function StylesPage() {
   const q = useDraftStyles(id);
   const save = useSaveStyles(id);
   const tokens = useDraftTokens(id).data?.document;
+  const archived = useArchived();
   if (q.isLoading) return <Loading />;
   if (q.error || !q.data) return <ErrorBox error={q.error} />;
-  return <StylesEditor key={q.data.version} css={q.data.css} tokens={tokens} saving={save.isPending} onSave={(css) => save.mutate({ css, version: q.data.version })} />;
+  return <StylesEditor key={q.data.version} css={q.data.css} tokens={tokens} readOnly={archived} saving={save.isPending} onSave={(css) => save.mutate({ css, version: q.data.version })} />;
 }
 
-function StylesEditor({ css, tokens, onSave, saving }: { css: string; tokens?: TokenDocument; onSave: (c: string) => void; saving: boolean }) {
+function StylesEditor({ css, tokens, onSave, saving, readOnly }: { css: string; tokens?: TokenDocument; onSave: (c: string) => void; saving: boolean; readOnly: boolean }) {
   const [text, setText] = useState(css);
   const hints = useMemo<EditorHints>(() => ({ variables: tokens ? cssVariables(tokens) : [] }), [tokens]);
   const dirty = text !== css;
   useUnsavedGuard(dirty);
   return (
     <div>
-      <PageTitle actions={<>{dirty && <Badge tone="amber">Unsaved changes</Badge>}<Button variant="primary" disabled={!dirty || saving || text.length > 512 * 1024} onClick={() => onSave(text)}>Save</Button></>} back={{ to: "..", label: "Components" }}>Shared styles</PageTitle>
+      <PageTitle actions={<>{dirty && <Badge tone="amber">Unsaved changes</Badge>}<Button variant="primary" disabled={readOnly || !dirty || saving || text.length > 512 * 1024} onClick={() => onSave(text)}>Save</Button></>} back={{ to: "..", label: "Components" }}>Shared styles</PageTitle>
       <HowTo>
         <p>This is the CSS behind every component preview. Define a class here once, for example <code>.btn {"{ padding: var(--space-2) var(--space-4); border-radius: var(--radius-md); }"}</code>, then use <code>class="btn"</code> in any component's Preview HTML.</p>
         <p>Type <code>var(--</code> for a list of this design system's tokens; hover over a variable to see its value. Using tokens instead of fixed values means a token change updates every component.</p>
       </HowTo>
-      <CodeEditor label="Shared styles CSS" language="css" value={text} onChange={setText} height={560} hints={hints} />
+      <CodeEditor label="Shared styles CSS" language="css" value={text} onChange={setText} readOnly={readOnly} height={560} hints={hints} />
     </div>
   );
 }

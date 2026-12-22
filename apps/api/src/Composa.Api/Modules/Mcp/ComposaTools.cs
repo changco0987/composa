@@ -23,7 +23,7 @@ public sealed class ComposaTools(SelfApi api)
     public Task<string> WhoAmI() => api.GetAsync("auth/me");
 
     [McpServerTool(Name = "list_design_systems", ReadOnly = true), Description("Design systems you own or that are shared with you. Each has id, name, your role and the latest release.")]
-    public Task<string> ListDesignSystems([Description("mine (you own or edit), shared (added to as a viewer) or public (open to all signed-in users)")] string scope = "mine") =>
+    public Task<string> ListDesignSystems([Description("mine (you own or edit), shared (added to as a viewer), public (open to all signed-in users) or archived (read-only until the owner restores them)")] string scope = "mine") =>
         api.GetAsync($"design-systems?scope={Uri.EscapeDataString(scope)}");
 
     [McpServerTool(Name = "get_design_system", ReadOnly = true), Description("One design system's summary, including its version for update_design_system.")]

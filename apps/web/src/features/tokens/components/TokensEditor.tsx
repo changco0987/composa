@@ -31,7 +31,7 @@ export function TokensEditor({ doc, readOnly = false, onSave, saving }: { doc: T
     invalid: (p) => visible.some((i) => i.path === p),
     touch: (p) => setTouched((t) => (t.has(p) ? t : new Set(t).add(p))),
   };
-  useUnsavedGuard(dirty && !readOnly);
+  useUnsavedGuard(dirty); // read-only views are never dirty; an archive mid-edit keeps the warning for unsaved changes
 
   const patch: Patch = (fn) => setDraft((d) => { const c = structuredClone(d); fn(c); return c; });
 
