@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { useReleases } from "../../../shared/api/hooks.ts";
 import { toast } from "../../../shared/toast.tsx";
-import { Button, Card, ConfirmDialog, ErrorBox, Loading, PageTitle } from "../../../shared/ui.tsx";
+import { Button, Card, ConfirmDialog, ErrorBox, Loading, HowTo, PageTitle } from "../../../shared/ui.tsx";
 import { useRestore } from "../api/queries.ts";
 import { PublishDialog } from "../components/PublishDialog.tsx";
 
@@ -20,6 +20,14 @@ export function ReleasesPage() {
         <Link to={`/ds/${id}/compare`}><Button>Compare</Button></Link>
         <Button variant="primary" onClick={() => setPublishing(true)}>Publish</Button>
       </>}>Releases</PageTitle>
+      <HowTo>
+        <ul>
+          <li>You work in a <strong>draft</strong>, which only you and your editors see. <strong>Publish</strong> saves a numbered, read-only release (v1, v2, …) of the tokens, components, docs and assets, and shows the changes first.</li>
+          <li>Viewers, and everyone if the design system is shared with all signed-in users, see the published releases, never the draft.</li>
+          <li><strong>View</strong> opens a release as it was published. <strong>Compare</strong> shows what changed between two releases, or between a release and the draft.</li>
+          <li><strong>Restore</strong> copies a release back into the draft, replacing what's there. Releases themselves never change.</li>
+        </ul>
+      </HowTo>
       {q.data!.length === 0 ? <p className="text-sm text-neutral-500">Nothing published yet.</p> : (
         <ul className="stagger space-y-3">
           {q.data!.map((r) => (

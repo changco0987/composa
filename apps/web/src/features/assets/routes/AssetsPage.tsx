@@ -2,7 +2,7 @@ import { api } from "@composa/api-client";
 import { useRef, useState } from "react";
 import { useParams } from "react-router";
 import { handleMutationError } from "../../../shared/errors.ts";
-import { Button, Card, ErrorBox, Field, Input, Loading, PageTitle } from "../../../shared/ui.tsx";
+import { Button, Card, ErrorBox, Field, Input, Loading, HowTo, PageTitle } from "../../../shared/ui.tsx";
 import { useAssets, useDeleteAsset, useUploadAsset } from "../api/queries.ts";
 import { AssetGrid } from "../components/AssetGrid.tsx";
 
@@ -19,6 +19,10 @@ export function AssetsPage() {
   return (
     <div>
       <PageTitle>Assets</PageTitle>
+      <HowTo>
+        <p>Store the design system's files here: logos and icons (SVG, PNG, JPEG, WebP, GIF) and fonts (WOFF2). Choose a file, give it a <strong>Group</strong> such as Logos or Icons, then click <strong>Upload</strong>.</p>
+        <p>Assets are included in releases and in exported zips. Deleting one from the draft doesn't remove it from releases that were already published.</p>
+      </HowTo>
       <Card className="mb-6">
         <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => {
           e.preventDefault();

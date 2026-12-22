@@ -5,7 +5,7 @@ import { useParams } from "react-router";
 import { useDesignSystem } from "../../../shared/api/hooks.ts";
 import { Avatar } from "../../../shared/Avatar.tsx";
 import { toast } from "../../../shared/toast.tsx";
-import { Button, Card, ConfirmDialog, ErrorBox, Field, Input, Loading, PageTitle, Select } from "../../../shared/ui.tsx";
+import { Button, Card, ConfirmDialog, ErrorBox, Field, Input, Loading, HowTo, PageTitle, Select } from "../../../shared/ui.tsx";
 import { useMembers, useRemoveMember, useSetMember, useSetVisibility, useTransferOwnership, useUserSearch } from "../api/queries.ts";
 
 function AddPerson({ id, existing }: { id: string; existing: Set<string> }) {
@@ -54,6 +54,14 @@ export function SharingPage() {
   return (
     <div className="max-w-3xl">
       <PageTitle>Sharing</PageTitle>
+      <HowTo>
+        <dl>
+          <dt>Visibility</dt><dd><strong>Private</strong>: only the people listed under Members can open it. <strong>All signed-in users</strong>: everyone with an account can see the published releases in their public feed. The draft stays private either way.</dd>
+          <dt>Viewer</dt><dd>Can see published releases.</dd>
+          <dt>Editor</dt><dd>Can also change the draft and publish releases.</dd>
+          <dt>Owner</dt><dd>You. Only the owner changes sharing; you can hand ownership to a member.</dd>
+        </dl>
+      </HowTo>
       <Card className="mb-4">
         <fieldset disabled={setVis.isPending}>
           <legend className="mb-3 text-lg font-semibold">Visibility</legend>

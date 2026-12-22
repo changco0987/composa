@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useDraftStyles, useDraftTokens } from "../../../shared/api/hooks.ts";
 import type { EditorHints } from "../../../shared/editorHints.ts";
-import { Button, ConfirmDialog, ErrorBox, Loading, PageTitle } from "../../../shared/ui.tsx";
+import { Button, ConfirmDialog, ErrorBox, Loading, HowTo, PageTitle } from "../../../shared/ui.tsx";
 import { CodeEditor } from "../../../shared/CodeEditor.tsx";
 import { useUnsavedGuard } from "../../../shared/useUnsavedGuard.ts";
 import { Badge } from "../../../shared/ui.tsx";
@@ -29,6 +29,14 @@ export function ComponentsPage() {
         <Link to={`/ds/${id}/components/styles`}><Button>Shared styles</Button></Link>
         <Link to={`/ds/${id}/components/new`}><Button variant="primary"><Plus size={14} />New component</Button></Link>
       </>}>Components</PageTitle>
+      <HowTo>
+        <ul>
+          <li>Each card is a live preview of a component, drawn with this design system's tokens and <strong>Shared styles</strong>. Click a name to see its specs, the measurements and tokens you need to build it.</li>
+          <li><strong>New component</strong>: write its HTML with the class names from Shared styles. Use <code>var(--token-name)</code> for any extra values.</li>
+          <li><strong>Shared styles</strong>: the CSS every preview uses. Write a class once there, then use it in any component.</li>
+          <li>Components are grouped by their <strong>Group</strong> field, for example Buttons or Forms.</li>
+        </ul>
+      </HowTo>
       <ComponentCatalog components={comps.data!} doc={tokens.data!.document} styles={styles.data!.css} hrefFor={(c) => `/ds/${id}/components/${c.id}`} />
     </div>
   );
@@ -57,12 +65,25 @@ export function ComponentPage() {
         {!editing && <Button onClick={() => setEditing(true)}><Pencil size={14} />Edit</Button>}
         <Button variant="danger" onClick={() => setConfirm(true)}><Trash2 size={14} />Delete</Button>
       </>} back={{ to: `/ds/${id}/components`, label: "Components" }}>{isNew ? "New component" : comp!.name}</PageTitle>
+      {editing && (
+        <HowTo title="How to fill in a component">
+          <dl>
+            <dt>Name</dt><dd>What the component is called, such as Primary button.</dd>
+            <dt>Group</dt><dd>The section it's listed under on the Components page.</dd>
+            <dt>Subtitle</dt><dd>An optional short description shown next to the name.</dd>
+            <dt>Preview height (px)</dt><dd>How tall the preview box is, from 40 to 2000. Make it tall enough that nothing is cut off.</dd>
+            <dt>Preview HTML</dt><dd>The markup to show, such as <code>&lt;button class="btn btn--primary"&gt;Save&lt;/button&gt;</code>. Classes come from Shared styles, and an inline <code>style</code> can use tokens: <code>style="gap: var(--space-2)"</code>. Press <code>Ctrl+Space</code> for token and class suggestions. Scripts and images from the web don't load in previews.</dd>
+            <dt>README</dt><dd>Markdown notes for people building with it: when to use it, its variants, and accessibility notes.</dd>
+          </dl>
+          <p>The live preview at the bottom updates as you type. Click <strong>Save</strong> to keep the draft.</p>
+        </HowTo>
+      )}
       {editing ? (
         <ComponentForm key={comp?.version ?? "new"} initial={comp ?? blank} doc={doc} styles={css} saving={save.isPending}
           onSave={(input) => save.mutate({ componentId: comp?.id, version: comp?.version, input }, {
             onSuccess: (r) => { if (isNew) nav(`/ds/${id}/components/${r.id}`, { replace: true }); else setEditing(false); },
           })} />
-      ) : <ComponentDetailView component={comp!} doc={doc} styles={css} />}
+      ) : <ComponentDetailView component={comp!} doc={doc} styles={css} editable />}
       <ConfirmDialog open={confirm} onOpenChange={setConfirm} danger title="Delete component" description={`Delete ${comp?.name}? Published releases are not affected.`} confirmLabel="Delete" busy={del.isPending}
         onConfirm={() => del.mutate(cid, { onSuccess: () => nav(`/ds/${id}/components`) })} />
     </div>
@@ -87,6 +108,10 @@ function StylesEditor({ css, tokens, onSave, saving }: { css: string; tokens?: T
   return (
     <div>
       <PageTitle actions={<>{dirty && <Badge tone="amber">Unsaved changes</Badge>}<Button variant="primary" disabled={!dirty || saving || text.length > 512 * 1024} onClick={() => onSave(text)}>Save</Button></>} back={{ to: "..", label: "Components" }}>Shared styles</PageTitle>
+      <HowTo>
+        <p>This is the CSS behind every component preview. Define a class here once, for example <code>.btn {"{ padding: var(--space-2) var(--space-4); border-radius: var(--radius-md); }"}</code>, then use <code>class="btn"</code> in any component's Preview HTML.</p>
+        <p>Type <code>var(--</code> for a list of this design system's tokens; hover over a variable to see its value. Using tokens instead of fixed values means a token change updates every component.</p>
+      </HowTo>
       <CodeEditor label="Shared styles CSS" language="css" value={text} onChange={setText} height={560} hints={hints} />
     </div>
   );
