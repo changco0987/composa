@@ -2,6 +2,10 @@
 
 **A team workspace for building, reviewing and sharing design systems.**
 
+**Try it:** [composa.laboratoryworks.app](https://composa.laboratoryworks.app/) — create an account to start your own design system.
+
+![Composa home page: your design systems](docs/screenshots/home.png)
+
 Composa turns a design system — tokens, components, guidelines and brand assets — into something a team can work on together. Each person can start as many design-system ideas as they like. A design system stays a private **draft** while it's being shaped, and becomes a **published version** when it's ready to share: published versions never change, so everyone who opens "v3" sees exactly the same thing.
 
 ## What you can do
@@ -17,6 +21,15 @@ Composa turns a design system — tokens, components, guidelines and brand asset
 - **Import and export** a zip in the claude.ai design-system artifact format. Export CSS variables and a Tailwind v4 `@theme` too.
 - **Connect AI assistants** (Claude Code, Cursor, VS Code…) through the built-in MCP server, with personal API keys. See [Connect an AI assistant (MCP)](#connect-an-ai-assistant-mcp).
 - **Safe collaboration without live co-editing:** if two people save the same thing, the second save is refused with a "Reload" prompt instead of overwriting.
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Colour tokens with usage notes and WCAG contrast](docs/screenshots/tokens.png) | ![Component catalog rendered with the design system's tokens](docs/screenshots/components.png) |
+| **Tokens:** colours, type, spacing, radius and shadow, with contrast checks | **Components:** live previews styled by the tokens |
+| ![Component specs measured from the preview and matched to tokens](docs/screenshots/component-specs.png) | ![Command palette: search and run commands with Ctrl+K](docs/screenshots/command-palette.png) |
+| **Specs:** size, padding, radius and colours, matched to tokens | **Ctrl+K:** search everything or run a command |
 
 ## Tech stack
 
@@ -211,7 +224,15 @@ feature/* ──PR──▶ development ──PR──▶ sandbox ──PR──
 | `sandbox` | Pre-release testing and demos; CI publishes `sandbox` images | `development` only |
 | `main` | Released code; CI publishes `latest` images | `sandbox` only |
 
-Never push to `development`, `sandbox` or `main` directly. The **PR flow** check ([`.github/workflows/pr-flow.yml`](.github/workflows/pr-flow.yml)) fails any pull request that skips a stage. GitHub can only *block* direct pushes and failing merges with branch protection, which needs GitHub Pro or a public repository. With either one, protect all three branches: require a pull request, and require the **PR flow** and **CI/CD** checks.
+Nobody pushes to `development`, `sandbox` or `main` directly. The **PR flow** check ([`.github/workflows/pr-flow.yml`](.github/workflows/pr-flow.yml)) fails any pull request that skips a stage, and branch rules on all three branches require a pull request, the **PR flow** and **CI/CD** checks, and the maintainer's approval ([`CODEOWNERS`](.github/CODEOWNERS)).
+
+## Contributing and security
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Every contribution is reviewed and approved by the maintainer before it merges. Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md), not in a public issue.
+
+## License
+
+No license is granted. The code is published for reading and review; copying, modifying or redistributing it needs the author's written permission. Contributions are accepted under the terms in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Before deploying
 
