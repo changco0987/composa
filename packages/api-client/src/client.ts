@@ -86,6 +86,7 @@ export const api = {
     get: (id: string) => get<T.DesignSystemSummary>(ds(id)),
     update: (id: string, b: { name: string; description: string; version: number }) => send<T.DesignSystemSummary>("PATCH", ds(id), b),
     setVisibility: (id: string, visibility: T.Visibility) => send<T.DesignSystemSummary>("PUT", `${ds(id)}/visibility`, { visibility }),
+    setArchived: (id: string, archived: boolean) => send<T.DesignSystemSummary>("PUT", `${ds(id)}/archived`, { archived }),
     remove: (id: string) => send<void>("DELETE", ds(id)),
     members: (id: string) => get<T.MemberDto[]>(`${ds(id)}/members`),
     setMember: (id: string, userId: string, role: T.MemberRole) => send<T.MemberDto>("PUT", `${ds(id)}/members/${userId}`, { role }),

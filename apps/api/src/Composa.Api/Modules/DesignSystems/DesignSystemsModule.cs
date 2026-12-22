@@ -15,6 +15,7 @@ public sealed record SetVisibilityRequest(Visibility Visibility);
 public sealed record SetMemberRequest(MemberRole Role);
 public sealed record TransferOwnershipRequest(Guid UserId);
 public sealed record SaveOrderRequest(Guid[]? Ids);
+public sealed record SetArchivedRequest(bool Archived);
 public sealed record MemberDto(Guid UserId, string Email, string DisplayName, MemberRole Role, long? AvatarVersion);
 public sealed record PresenceRequest(string? Section);
 public sealed record PresenceDto(Guid UserId, string DisplayName, long? AvatarVersion, string? Section);
@@ -42,12 +43,13 @@ public static class DesignSystemsModule
         var one = "/{id:guid}";
         g.MapGet(one, Get).RequireAccess(AccessLevel.Reader);
         g.MapPatch(one, Update).RequireAccess(AccessLevel.Editor).ProducesProblem(400).ProducesProblem(409);
-        g.MapPut(one + "/visibility", SetVisibility).RequireAccess(AccessLevel.Owner);
-        g.MapDelete(one, Delete).RequireAccess(AccessLevel.Owner);
+        g.MapPut(one + "/visibility", SetVisibility).RequireAccess(AccessLevel.Owner).AllowWhenArchived(); // archiving freezes content, not who can see it
+        g.MapDelete(one, Delete).RequireAccess(AccessLevel.Owner).AllowWhenArchived();
+        g.MapPut(one + "/archived", SetArchived).RequireAccess(AccessLevel.Owner).AllowWhenArchived();
         g.MapGet(one + "/members", Members).RequireAccess(AccessLevel.Viewer); // every member sees who else is in; readers of an open system don't
-        g.MapPut(one + "/members/{userId:guid}", SetMember).RequireAccess(AccessLevel.Owner).ProducesProblem(400);
-        g.MapDelete(one + "/members/{userId:guid}", RemoveMember).RequireAccess(AccessLevel.Owner);
-        g.MapPut(one + "/owner", TransferOwnership).RequireAccess(AccessLevel.Owner).ProducesProblem(400).ProducesProblem(403).ProducesProblem(404);
+        g.MapPut(one + "/members/{userId:guid}", SetMember).RequireAccess(AccessLevel.Owner).AllowWhenArchived().ProducesProblem(400);
+        g.MapDelete(one + "/members/{userId:guid}", RemoveMember).RequireAccess(AccessLevel.Owner).AllowWhenArchived();
+        g.MapPut(one + "/owner", TransferOwnership).RequireAccess(AccessLevel.Owner).AllowWhenArchived().ProducesProblem(400).ProducesProblem(403).ProducesProblem(404);
         g.MapGet(one + "/activity", Activity).RequireAccess(AccessLevel.Editor);
         g.MapPost(one + "/presence", Heartbeat).RequireAccess(AccessLevel.Reader).ProducesProblem(400);
         g.MapDelete(one + "/presence", Leave).RequireAccess(AccessLevel.Reader);
@@ -71,8 +73,9 @@ public static class DesignSystemsModule
             .ToListAsync();
         var latest = await releases.GetLatestAsync(rows.Select(r => r.Ds.Id).ToList());
         var owners = await users.GetUsersAsync(rows.Select(r => r.Ds.OwnerId));
-        // mine: you own or edit it; shared: you were added as a viewer; public: open to all signed-in users and you're not in it.
-        var wanted = scope switch { "shared" => "shared", "public" => "public", _ => "mine" };
+        // mine: you own or edit it; shared: you were added as a viewer; public: open to all signed-in users and you're not in it;
+        // archived: archived ones you own, edit or view (never in the other lists, and not shown to the public).
+        var wanted = scope switch { "shared" => "shared", "public" => "public", "archived" => "archived", _ => "mine" };
         var result = new List<DesignSystemSummary>();
         foreach (var r in rows)
         {
@@ -81,7 +84,8 @@ public static class DesignSystemsModule
                 : r.Role == MemberRole.Viewer ? AccessLevel.Viewer
                 : r.Ds.Visibility == Visibility.AllUsers && latest.ContainsKey(r.Ds.Id) ? AccessLevel.Reader : AccessLevel.None;
             if (level == AccessLevel.None) continue;
-            var list = level is AccessLevel.Owner or AccessLevel.Editor ? "mine" : level == AccessLevel.Viewer ? "shared" : "public";
+            var list = r.Ds.ArchivedAt != null ? (level == AccessLevel.Reader ? null : "archived")
+                : level is AccessLevel.Owner or AccessLevel.Editor ? "mine" : level == AccessLevel.Viewer ? "shared" : "public";
             if (list != wanted) continue;
             result.Add(DesignSystemCatalog.ToSummary(r.Ds, level, latest.GetValueOrDefault(r.Ds.Id), owners));
         }
@@ -153,6 +157,22 @@ public static class DesignSystemsModule
     private static async Task<Ok<DesignSystemSummary>> SetVisibility(Guid id, SetVisibilityRequest req, HttpContext http, AppDbContext db, IDesignSystemCatalog catalog)
     {
         await db.Set<DesignSystem>().Where(d => d.Id == id).ExecuteUpdateAsync(s => s.SetProperty(d => d.Visibility, req.Visibility));
+        return TypedResults.Ok(await catalog.GetSummaryAsync(id, http.AccessLevelOf()));
+    }
+
+    private static async Task<Ok<DesignSystemSummary>> SetArchived(Guid id, SetArchivedRequest req, HttpContext http, AppDbContext db, IDesignSystemCatalog catalog, IDraftActivity activity)
+    {
+        // Only a real change is recorded; archiving twice keeps the first date.
+        var target = db.Set<DesignSystem>().Where(d => d.Id == id);
+        var rows = req.Archived
+            ? await target.Where(d => d.ArchivedAt == null).ExecuteUpdateAsync(s => s.SetProperty(d => d.ArchivedAt, DateTime.UtcNow))
+            : await target.Where(d => d.ArchivedAt != null).ExecuteUpdateAsync(s => s.SetProperty(d => d.ArchivedAt, (DateTime?)null));
+        if (rows > 0)
+        {
+            await activity.RecordAsync(id, req.Archived ? "design-system.archive" : "design-system.restore",
+                req.Archived ? "Archived the design system" : "Restored the design system from the archive", touchDraft: false);
+            await db.SaveChangesAsync();
+        }
         return TypedResults.Ok(await catalog.GetSummaryAsync(id, http.AccessLevelOf()));
     }
 
