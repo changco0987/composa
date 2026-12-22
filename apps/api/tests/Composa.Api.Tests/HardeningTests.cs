@@ -78,6 +78,37 @@ public class HardeningTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task With_Google_set_up_ownership_only_goes_to_a_verified_email()
+    {
+        var owner = await api.NewUserAsync(); var heir = await api.NewUserAsync();
+        var ds = await owner.CreateDesignSystemAsync();
+        var url = $"/api/design-systems/{(string)ds["id"]!}/owner";
+        await using var google = api.Factory.WithWebHostBuilder(b => { b.UseSetting("Google:ClientId", "test-client"); b.UseSetting("Google:ClientSecret", "test-secret"); });
+        var c = google.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
+        Assert.Equal(HttpStatusCode.OK, (await c.PostAsJsonAsync("/api/auth/login", new { email = owner.Email, password = Password })).StatusCode);
+        var refused = await c.PutAsJsonAsync(url, new { userId = heir.Id });
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Contains("isn't verified", await refused.Content.ReadAsStringAsync());
+        await api.VerifyEmailAsync(heir.Id);
+        Assert.Equal(HttpStatusCode.OK, (await c.PutAsJsonAsync(url, new { userId = heir.Id })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Guessing_from_many_networks_still_hits_an_account_wide_ceiling()
+    {
+        var u = await api.NewUserAsync();
+        await using var proxied = api.Factory.WithWebHostBuilder(b => b.UseSetting("ForwardedHeaders:Enabled", "true"));
+        async Task<HttpStatusCode> Login(int net, string password)
+        {
+            var c = proxied.CreateClient();
+            c.DefaultRequestHeaders.Add("X-Forwarded-For", $"2001:db8:{net:x}::1");
+            return (await c.PostAsJsonAsync("/api/auth/login", new { email = u.Email, password })).StatusCode;
+        }
+        for (var i = 0; i < 51; i++) await Login(i, "wrong-password"); // 51 networks, one guess each
+        Assert.Equal(HttpStatusCode.Unauthorized, await Login(999, Password)); // paused for everyone, even with the right password
+    }
+
+    [Fact]
     public async Task A_user_can_own_at_most_fifty_design_systems()
     {
         var u = await api.NewUserAsync();

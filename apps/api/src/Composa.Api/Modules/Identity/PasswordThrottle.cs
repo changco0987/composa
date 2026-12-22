@@ -7,12 +7,14 @@ namespace Composa.Api.Modules.Identity;
 /// Wrong passwords, counted per account and client network (an IPv4 address, or an IPv6 /64). Five in a row lock that
 /// pair out for 5 minutes, doubling for each lockout in a row (capped near a day), so guessing stays slow while a stranger
 /// elsewhere can't lock the owner out. Wrong two-factor codes still lock the whole account (the password was right).
+/// Guessing spread over many networks is capped too: past <see cref="AccountCeiling"/> failures in an hour, the account's
+/// password sign-in pauses for 15 minutes (Google and passkeys still work).
 /// </summary>
 /// <remarks>shortcut: kept in memory, so a restart forgets it and only one API instance is supported; move to the database or Redis if the API scales out.</remarks>
 internal static class PasswordThrottle
 {
-    private const int MaxFailures = 5, PruneAbove = 10_000;
-    private static readonly TimeSpan LockoutTime = TimeSpan.FromMinutes(5);
+    private const int MaxFailures = 5, PruneAbove = 10_000, AccountCeiling = 50;
+    private static readonly TimeSpan LockoutTime = TimeSpan.FromMinutes(5), AccountWindow = TimeSpan.FromHours(1), AccountPause = TimeSpan.FromMinutes(15);
 
     private sealed class Entry { public int Failures, Lockouts; public DateTime LockedUntil, Touched; }
     private static readonly ConcurrentDictionary<string, Entry> Entries = new();
@@ -28,10 +30,15 @@ internal static class PasswordThrottle
 
     private static string Key(Guid userId, HttpContext ctx) => $"{userId}|{Network(ctx.Connection.RemoteIpAddress)}";
 
+    private static string AccountKey(Guid userId) => $"{userId}|*";
+
     public static bool IsLocked(Guid userId, HttpContext ctx)
     {
-        if (!Entries.TryGetValue(Key(userId, ctx), out var e)) return false;
-        lock (e) return e.LockedUntil > DateTime.UtcNow;
+        var now = DateTime.UtcNow;
+        foreach (var key in new[] { Key(userId, ctx), AccountKey(userId) })
+            if (Entries.TryGetValue(key, out var e))
+                lock (e) if (e.LockedUntil > now) return true;
+        return false;
     }
 
     public static void Fail(Guid userId, HttpContext ctx)
@@ -48,6 +55,13 @@ internal static class PasswordThrottle
                 e.Lockouts++;
             }
         }
+        var all = Entries.GetOrAdd(AccountKey(userId), _ => new Entry());
+        lock (all)
+        {
+            if (now - all.Touched > AccountWindow) all.Failures = 0; // a fresh hour
+            if (all.Failures == 0) all.Touched = now;                // start of the window
+            if (++all.Failures > AccountCeiling) { all.LockedUntil = now + AccountPause; all.Failures = 0; }
+        }
         if (Entries.Count > PruneAbove) Prune(now);
     }
 
@@ -59,6 +73,6 @@ internal static class PasswordThrottle
         if (now.Ticks - last < TimeSpan.TicksPerMinute || Interlocked.CompareExchange(ref lastPruneTicks, now.Ticks, last) != last) return; // one sweep a minute at most
         foreach (var (k, e) in Entries)
             lock (e)
-                if (e.LockedUntil < now && e.Touched < now.AddDays(-1)) Entries.TryRemove(k, out _);
+                if (e.LockedUntil < now && e.Touched < now - AccountWindow) Entries.TryRemove(k, out _);
     }
 }

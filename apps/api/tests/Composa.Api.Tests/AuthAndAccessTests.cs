@@ -150,9 +150,6 @@ public class AuthAndAccessTests(ApiFixture api)
         Assert.Equal(HttpStatusCode.Forbidden, await editor.StatusAsync(HttpMethod.Put, Url(ds, "/owner"), new { userId = editor.Id }));
         Assert.Equal(HttpStatusCode.BadRequest, await owner.StatusAsync(HttpMethod.Put, Url(ds, "/owner"), new { userId = owner.Id }));
         Assert.Equal(HttpStatusCode.NotFound, await owner.StatusAsync(HttpMethod.Put, Url(ds, "/owner"), new { userId = Guid.NewGuid() }));
-        // Only to someone whose email is proven: anyone can register with any address.
-        Assert.Equal(HttpStatusCode.BadRequest, await owner.StatusAsync(HttpMethod.Put, Url(ds, "/owner"), new { userId = editor.Id }));
-        await api.VerifyEmailAsync(editor.Id);
 
         Assert.Equal(HttpStatusCode.OK, await owner.StatusAsync(HttpMethod.Put, Url(ds, "/owner"), new { userId = editor.Id }));
         Assert.Equal("owner", (string)(await editor.GetJsonAsync(Url(ds)))["myRole"]!);

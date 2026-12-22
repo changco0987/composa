@@ -45,7 +45,8 @@ Database__MigrateOnStartup=true ForwardedHeaders__Enabled=true DataProtection__K
 pids="$pids $!"
 
 # Web: the container's nginx.conf, pointed at this port, the built files and the local API
-sed -e "s#listen 8080;#listen $LISTEN:$PORT;#" -e "s#root /usr/share/nginx/html;#root $ROOT/apps/web/dist;#" \
+case $LISTEN in *:*) BIND="[$LISTEN]" ;; *) BIND=$LISTEN ;; esac # IPv6 addresses go in brackets
+sed -e "s#listen 8080;#listen $BIND:$PORT;#" -e "s#root /usr/share/nginx/html;#root $ROOT/apps/web/dist;#" \
     -e "s#http://api:8080#http://127.0.0.1:5180#" "$ROOT/apps/web/nginx.conf" > "$DATA/site.conf"
 cat > "$DATA/nginx.conf" <<CONF
 user root;

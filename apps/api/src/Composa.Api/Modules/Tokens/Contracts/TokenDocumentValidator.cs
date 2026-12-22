@@ -11,7 +11,9 @@ public static partial class TokenDocumentValidator
 
     [GeneratedRegex("^[a-z0-9][a-z0-9-]{0,99}$")] private static partial Regex NameRx();
 
-    public static List<string> Validate(JsonNode? doc)
+    /// <param name="checkCss">Refuse values that could break out of a CSS declaration. Off when restoring saved data (older
+    /// releases may hold such values); the CSS export skips them anyway.</param>
+    public static List<string> Validate(JsonNode? doc, bool checkCss = true)
     {
         var errors = new List<string>();
         if (doc is not JsonObject root) return ["Tokens must be a JSON object."];
@@ -29,7 +31,7 @@ public static partial class TokenDocumentValidator
             var value = t["value"];
             if (value is not null || needsValue)
                 if (value is not JsonValue vv || !vv.TryGetValue<string>(out var s) || s.Length > 500) errors.Add($"{path}: value must be text of at most 500 characters.");
-                else if (!CssSafe(s)) errors.Add($"{path}: value can't contain ; {{ }} < > @ \\ or line breaks (it's written into CSS as is).");
+                else if (!CssSafe(s)) errors.Add($"{path}: value can't contain ; {{ }} < > @, line breaks or end with \\ (it's written into CSS as is).");
             if (t["usage"] is { } u && (u is not JsonValue uv || !uv.TryGetValue<string>(out var us) || us.Length > 2000)) errors.Add($"{path}: usage must be text of at most 2000 characters.");
         }
 
@@ -51,7 +53,8 @@ public static partial class TokenDocumentValidator
         }
 
         // Field shapes must match the Zod schema in packages/schemas, or the editor can't open what the server accepted.
-        static bool CssSafe(string s) => !s.Any(c => c is ';' or '{' or '}' or '<' or '>' or '@' or '\\' || char.IsControl(c));
+        // A backslash may escape (CSS-escaped font names), but not at the end, where it would escape the closing ";".
+        bool CssSafe(string s) => !checkCss || (!s.EndsWith('\\') && !s.Any(c => c is ';' or '{' or '}' or '<' or '>' or '@' || char.IsControl(c)));
         bool IsString(JsonNode? n, int max = int.MaxValue) => n is JsonValue v && v.TryGetValue<string>(out var str) && str.Length <= max;
         bool IsNumber(JsonNode? n) => n is JsonValue v && v.GetValueKind() == System.Text.Json.JsonValueKind.Number;
         void Optional(JsonObject o, string key, string path, Func<JsonNode?, bool> ok, string what)
@@ -80,8 +83,8 @@ public static partial class TokenDocumentValidator
             {
                 Array(type, "fonts", "type.fonts", false);
                 if (type["families"] is { } f && (f is not JsonObject fo || fo.Any(kv => !IsString(kv.Value)))) errors.Add("type.families must be an object of strings.");
-                else if (type["families"] is JsonObject fam && fam.Any(kv => !NameRx().IsMatch(kv.Key) || !CssSafe((string)kv.Value!)))
-                    errors.Add("type.families: names use a-z, 0-9 and dashes, and values can't contain ; { } < > @ \\ or line breaks.");
+                else if (type["families"] is JsonObject fam && fam.Any(kv => !CssSafe((string)kv.Value!)))
+                    errors.Add("type.families: values can't contain ; { } < > @, line breaks or end with \\.");
                 var groups = Array(type, "groups", "type.groups", false);
                 for (var g = 0; groups is not null && g < groups.Count; g++)
                 {
@@ -95,9 +98,9 @@ public static partial class TokenDocumentValidator
                         var sp = $"type.groups[{g}].styles[{i}]";
                         Token(st, $"Typography group {g + 1}, style {i + 1}", false);
                         // Written into exported CSS as is, like token values.
-                        Optional(st, "fontSize", sp, n => IsString(n, 500) && CssSafe((string)n!), "a string of at most 500 characters without ; { } < > @ \\ or line breaks");
+                        Optional(st, "fontSize", sp, n => IsString(n, 500) && CssSafe((string)n!), "a string of at most 500 characters without ; { } < > @ or line breaks");
                         foreach (var key in new[] { "lineHeight", "letterSpacing", "fontWeight" })
-                            Optional(st, key, sp, n => (IsString(n, 500) && CssSafe((string)n!)) || IsNumber(n), "a string (without ; { } < > @ \\ or line breaks) or a number");
+                            Optional(st, key, sp, n => (IsString(n, 500) && CssSafe((string)n!)) || IsNumber(n), "a string (without ; { } < > @ or line breaks) or a number");
                     }
                 }
             }

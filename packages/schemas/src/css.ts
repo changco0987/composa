@@ -21,7 +21,7 @@ export function cssVariables(doc: TokenDocument): CssVariable[] {
 
 // Values are written as is. The API refuses these characters, but releases published before that check still exist:
 // skip anything that could end the declaration or rule, so an export can't inject rules or @import.
-const breaksCss = (s: string) => /[;{}<>@\\\u0000-\u001f\u007f]/.test(s);
+export const breaksCss = (s: string) => /[;{}<>@\u0000-\u001f\u007f]|\\$/.test(s);
 const declarations = (doc: TokenDocument) =>
   cssVariables(doc).filter((v) => !breaksCss(v.name) && !breaksCss(v.value)).map((v) => `${v.name}: ${v.value};`);
 

@@ -109,10 +109,11 @@ public static partial class IdentityModule
         // A Google-only account has no password to give: it proves Google again instead (GET /google?intent=reauth).
         if (!HasPassword(u) ? !TakeReauth(ctx, dp, u) : !PasswordOk(hasher, u, req.CurrentPassword))
             return HasPassword(u) ? WrongPassword(u) : Problems.BadRequest("Confirm with Google first, then set your password within 5 minutes.");
+        var hadPassword = HasPassword(u);
         var hash = hasher.HashPassword(u, req.NewPassword);
         // A changed password ends every other session, and revokes API keys: they may have been made by whoever knew the old one.
         if (!await BumpSession(ctx, db, u, hash)) return Problems.Unauthorized();
-        await db.Set<ApiKey>().Where(k => k.UserId == u.Id).ExecuteDeleteAsync();
+        if (hadPassword) await db.Set<ApiKey>().Where(k => k.UserId == u.Id).ExecuteDeleteAsync(); // a first password replaces nothing
         return TypedResults.NoContent();
     }
 
@@ -132,6 +133,8 @@ public static partial class IdentityModule
             : await mine.ExecuteUpdateAsync(s => s.SetProperty(x => x.SessionVersion, next).SetProperty(x => x.PasswordHash, newPasswordHash));
         if (n == 0) return false;
         u.SessionVersion = next;
+        // Already written above; keep SignIn's save from writing it again over a concurrent bump.
+        if (db.Entry(u).State != EntityState.Detached) db.Entry(u).Property(x => x.SessionVersion).OriginalValue = next;
         await db.Set<UserSession>().Where(s => s.UserId == u.Id).ExecuteDeleteAsync(); // the version already ends them; this tidies up
         await SignIn(ctx, u);
         return true;

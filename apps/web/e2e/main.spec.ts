@@ -205,8 +205,7 @@ test("phone layout: menu, section tabs, no sideways scrolling", async ({ browser
   await ctx.close();
 });
 
-// A successful handover needs a verified email (a Google sign-in), which the browser tests can't do: the API tests cover it.
-test("ownership can't go to a member whose email isn't verified", async ({ browser }) => {
+test("transfer ownership to a member", async ({ browser }) => {
   const errors: string[] = [];
   const stamp = Date.now();
   const nameB = `Heir ${stamp}`;
@@ -228,10 +227,12 @@ test("ownership can't go to a member whose email isn't verified", async ({ brows
   await page.getByRole("button", { name: `Add ${nameB}` }).click();
   await page.getByRole("button", { name: `Make ${nameB} the owner` }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Transfer ownership", exact: true }).click();
-  await expect(page.getByText(`${nameB}'s email isn't verified yet`).first()).toBeVisible();
+  // (With Google sign-in set up, this needs a verified email; the API tests cover that. The test server has no Google.)
+  await expect(page.getByText(`Only the owner (${nameB}) can change who has access.`)).toBeVisible();
 
-  await page.reload();
-  await expect(page.getByRole("button", { name: `Make ${nameB} the owner` })).toBeVisible(); // still the owner
+  await pageB.goto(page.url());
+  await expect(pageB.getByRole("heading", { name: "Members" })).toBeVisible();
+  await expect(pageB.getByLabel(`Role of Founder ${stamp}`)).toHaveValue("editor");
   expect(errors).toEqual([]);
   await ctxB.close();
 });

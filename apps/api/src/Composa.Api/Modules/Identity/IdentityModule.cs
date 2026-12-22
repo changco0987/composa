@@ -143,7 +143,9 @@ public static partial class IdentityModule
     {
         var db = ctx.RequestServices.GetRequiredService<AppDbContext>();
         var now = DateTime.UtcNow;
-        var previous = SessionId(ctx.User);
+        // On the Google callback the cookie hasn't been read yet, so read it here to replace that browser's old session.
+        var previous = ctx.User.Identity?.IsAuthenticated == true ? SessionId(ctx.User)
+            : SessionId((await ctx.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme)).Principal);
         var idleSince = now - CookieLifetime; // a plain parameter: Pomelo can't translate DateTime - TimeSpan here
         await db.Set<UserSession>().Where(s => s.UserId == u.Id && (s.Id == previous || s.LastSeenAt < idleSince)).ExecuteDeleteAsync();
         var session = new UserSession { Id = Guid.NewGuid(), UserId = u.Id, CreatedAt = now, LastSeenAt = now };
@@ -164,8 +166,10 @@ internal sealed class CurrentUser(IHttpContextAccessor http) : ICurrentUser
     public string DisplayName => http.HttpContext?.User.Identity?.Name ?? "";
 }
 
-internal sealed class UserDirectory(AppDbContext db) : IUserDirectory
+internal sealed class UserDirectory(AppDbContext db, IAuthenticationSchemeProvider schemes) : IUserDirectory
 {
+    public async Task<bool> VerifiesEmailsAsync() => await schemes.GetSchemeAsync(Microsoft.AspNetCore.Authentication.Google.GoogleDefaults.AuthenticationScheme) is not null;
+
     public async Task<bool> LockAsync(Guid userId, CancellationToken ct = default) =>
         (await db.Database.SqlQuery<int>($"SELECT 1 AS Value FROM Users WHERE Id = {userId} FOR SHARE").ToListAsync(ct)).Count > 0;
 
