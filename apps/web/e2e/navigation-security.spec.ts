@@ -329,3 +329,41 @@ test("command palette, archiving (read-only, Archived list, restore), back to to
   await expect(page).toHaveURL(/\/login$/);
   expect(errors).toEqual([]);
 });
+
+test("Google sign-in: hidden until the server has it set up, then it starts the Google flow", async ({ page }) => {
+  const errors: string[] = [];
+  watchErrors(page, errors);
+  // This test server has no Google client: no button anywhere.
+  await page.goto("/login");
+  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Google/ })).toHaveCount(0);
+
+  // A server with Google set up (simulated): the button leaves for the server's Google start, keeping where to come back to.
+  await page.route("**/api/auth/providers", (r) => r.fulfill({ json: { google: true } }));
+  await page.route("**/api/auth/google?**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<p>google start</p>" }));
+  await page.goto("/login");
+  const started = page.waitForRequest((r) => r.url().includes("/api/auth/google?"));
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+  const url = new URL((await started).url());
+  expect(url.searchParams.get("intent")).toBe("signin");
+  expect(url.searchParams.get("returnTo")).toBe("/");
+
+  // Coming back with an error explains it; coming back with the two-factor step asks for the code.
+  await page.goto("/login?error=google-email-taken");
+  await expect(page.getByRole("alert")).toContainText("connect Google in Account settings");
+  await page.goto("/login?step=two-factor&returnTo=%2F");
+  await expect(page.getByRole("heading", { name: "Two-factor authentication" })).toBeVisible();
+
+  // Account settings: connecting asks for the password first.
+  const stamp = Date.now();
+  await register(page, `Google ${stamp}`, `google-${stamp}@example.com`);
+  await page.goto("/account/settings");
+  const card = page.getByRole("region", { name: "Google" });
+  await card.getByLabel("Current password").fill("wrong-password");
+  await card.getByRole("button", { name: "Connect Google" }).click();
+  await expect(card.getByRole("alert")).toBeVisible(); // the real server: not set up, or wrong password
+  await page.goto("/account/settings?google=in-use");
+  await expect(page.getByText("already connected to another Composa account")).toBeVisible();
+  await expect(page).toHaveURL(/\/account\/settings$/);
+  expect(errors.filter((e) => !/\b(400|404)\b/.test(e))).toEqual([]);
+});

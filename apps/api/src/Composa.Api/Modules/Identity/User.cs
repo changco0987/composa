@@ -8,7 +8,10 @@ public class User
     public Guid Id { get; set; }
     public string Email { get; set; } = "";
     public string DisplayName { get; set; } = "";
+    /// <summary>Empty for an account created with Google that hasn't set a password.</summary>
     public string PasswordHash { get; set; } = "";
+    /// <summary>The connected Google account's permanent ID ("sub"); null when Google isn't connected.</summary>
+    public string? GoogleId { get; set; }
     public int FailedLoginCount { get; set; }
     public DateTime? LockoutEnd { get; set; }
     /// <summary>Lockouts in a row since the last successful sign-in; each doubles the next one.</summary>
@@ -58,5 +61,7 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         b.HasIndex(x => x.Email).IsUnique();
         b.Property(x => x.ShowPresence).HasDefaultValue(true);
         b.Property(x => x.TotpSecret).HasMaxLength(500);
+        b.Property(x => x.GoogleId).HasMaxLength(255);
+        b.HasIndex(x => x.GoogleId).IsUnique(); // MySQL allows many NULLs in a unique index
     }
 }

@@ -12,6 +12,9 @@ export function useMe() {
     staleTime: 60_000,
   });
 }
+/** Sign-in providers set up on this server (Google); fixed until the server restarts. */
+export const useAuthProviders = () => useQuery({ queryKey: ["auth-providers"], queryFn: api.auth.providers, staleTime: Infinity });
+
 export const useDesignSystem = (id: string) => useQuery({ queryKey: k.ds(id), queryFn: () => api.designSystems.get(id) });
 /** True while the open design system (/ds/:id) is archived: everything in it is read-only until the owner restores it. */
 export function useArchived() {

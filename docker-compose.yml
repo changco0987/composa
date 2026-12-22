@@ -27,6 +27,9 @@ services:
       Database__MigrateOnStartup: "true"
       # Reachable only through the web container (no published port), so trusting its X-Forwarded-* is safe.
       ForwardedHeaders__Enabled: "true"
+      # "Continue with Google": off unless both are set in .env (see docs/deployment.md, "Google sign-in").
+      Google__ClientId: ${GOOGLE_CLIENT_ID:-}
+      Google__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}
     volumes:
       - dp-keys:/keys
     depends_on:

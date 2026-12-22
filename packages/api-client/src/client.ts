@@ -47,6 +47,13 @@ export const api = {
     passkeySignInOptions: () => send<Record<string, unknown>>("POST", "/auth/passkeys/sign-in/options"),
     passkeySignIn: (credential: unknown) => send<T.MeDto>("POST", "/auth/passkeys/sign-in", { credential }),
     logout: () => send<void>("POST", "/auth/logout"),
+    /** Which sign-in providers this server has set up. */
+    providers: () => get<T.AuthProviders>("/auth/providers"),
+    /** Full-page address for Google: the server redirects to Google and back, then to `returnTo` (a path on this site). */
+    googleUrl: (intent: "signin" | "connect" | "reauth", returnTo = "/") => `/api/auth/google?intent=${intent}&returnTo=${encodeURIComponent(returnTo)}`,
+    /** Checks the password, then googleUrl("connect") may start within 5 minutes. */
+    googleConnect: (password: string) => send<void>("POST", "/auth/me/google/connect", { password }),
+    googleDisconnect: () => send<void>("DELETE", "/auth/me/google"),
     me: () => get<T.MeDto>("/auth/me"),
     updateProfile: (b: { displayName?: string; showPresence?: boolean }) => send<T.MeDto>("PATCH", "/auth/me", b),
     changeEmail: (b: { email: string; currentPassword: string }) => send<T.MeDto>("PUT", "/auth/me/email", b),
