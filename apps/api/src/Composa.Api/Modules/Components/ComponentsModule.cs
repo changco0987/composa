@@ -133,6 +133,8 @@ public static partial class ComponentsModule
     {
         if (Validate(input) is { Count: > 0 } errs) return Problems.Invalid(errs);
         if (await db.Set<Component>().AnyAsync(c => c.DesignSystemId == id && c.Name == input.Name)) return Problems.Conflict("Name taken", $"A component named \"{input.Name}\" already exists.");
+        if (await db.Set<Component>().CountAsync(c => c.DesignSystemId == id) >= Quotas.ComponentsPerSystem)
+            return Problems.BadRequest($"A design system can have at most {Quotas.ComponentsPerSystem} components.");
         var c = new Component { Id = Guid.NewGuid(), DesignSystemId = id };
         Apply(c, input);
         db.Add(c);

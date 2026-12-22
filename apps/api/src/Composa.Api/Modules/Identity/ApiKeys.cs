@@ -129,8 +129,9 @@ public sealed class ApiKeyAuthenticationHandler(IOptionsMonitor<AuthenticationSc
 }
 
 public sealed record ApiKeyDto(Guid Id, string Name, string Last4, ApiKeyScope Scope, DateTime CreatedAt, DateTime ExpiresAt, DateTime? RotatedAt, DateTime? LastUsedAt);
-public sealed record CreateApiKeyRequest(string Name, ApiKeyScope Scope, int ExpiresInDays);
-public sealed record RotateApiKeyRequest(int GraceHours);
+/// <summary><c>CurrentPassword</c>: Google-only accounts leave it out and confirm with Google first.</summary>
+public sealed record CreateApiKeyRequest(string Name, ApiKeyScope Scope, int ExpiresInDays, string? CurrentPassword = null);
+public sealed record RotateApiKeyRequest(int GraceHours, string? CurrentPassword = null);
 public sealed record ApiKeySecret(ApiKeyDto Key, string Token);
 
 public static class ApiKeysEndpoints
@@ -140,11 +141,12 @@ public static class ApiKeysEndpoints
     public static void MapApiKeyEndpoints(this RouteGroupBuilder auth)
     {
         // Managing keys needs a browser sign-in: a leaked key must not be able to mint or extend keys.
+        // Minting one also needs the password (it outlives the session), so those share the sign-in rate limit.
         var g = auth.MapGroup("/api-keys").WithTags("Auth")
             .RequireAuthorization(p => p.AddAuthenticationSchemes(CookieAuthenticationDefaults.AuthenticationScheme).RequireAuthenticatedUser());
         g.MapGet("", List);
-        g.MapPost("", Create).ProducesProblem(400);
-        g.MapPost("/{keyId:guid}/rotate", Rotate).ProducesProblem(400).ProducesProblem(404);
+        g.MapPost("", Create).RequireRateLimiting("auth").ProducesProblem(400).ProducesProblem(429);
+        g.MapPost("/{keyId:guid}/rotate", Rotate).RequireRateLimiting("auth").ProducesProblem(400).ProducesProblem(404).ProducesProblem(429);
         g.MapDelete("/{keyId:guid}", Revoke).ProducesProblem(404);
     }
 
@@ -181,7 +183,7 @@ public static class ApiKeysEndpoints
         return TypedResults.Ok(keys.Select(Dto).ToArray());
     }
 
-    private static async Task<Results<Created<ApiKeySecret>, ProblemHttpResult>> Create(CreateApiKeyRequest req, ICurrentUser me, AppDbContext db)
+    private static async Task<Results<Created<ApiKeySecret>, ProblemHttpResult>> Create(CreateApiKeyRequest req, HttpContext ctx, ICurrentUser me, AppDbContext db)
     {
         var name = (req.Name ?? "").Trim();
         var errors = new List<string>();
@@ -192,6 +194,8 @@ public static class ApiKeysEndpoints
         var now = DateTime.UtcNow;
         if (await db.Set<ApiKey>().CountAsync(k => k.UserId == me.Id && k.ExpiresAt > now) >= MaxActiveKeys)
             return Problems.BadRequest($"You can have at most {MaxActiveKeys} active keys. Revoke one first.");
+        // Last, so a Google-only account's one-use confirmation isn't spent on a request that fails anyway.
+        if (IdentityModule.ConfirmOwner(ctx, await db.Set<User>().AsNoTracking().SingleAsync(u => u.Id == me.Id), req.CurrentPassword) is { } denied) return denied;
         var (key, token) = NewKey(me.Id, name, req.Scope, req.ExpiresInDays);
         db.Add(key);
         await db.SaveChangesAsync();
@@ -199,7 +203,7 @@ public static class ApiKeysEndpoints
     }
 
     /// <summary>Issues a new secret with the same name, scope and lifetime; the old one keeps working only for the grace period.</summary>
-    private static async Task<Results<Ok<ApiKeySecret>, ProblemHttpResult>> Rotate(Guid keyId, RotateApiKeyRequest req, ICurrentUser me, AppDbContext db)
+    private static async Task<Results<Ok<ApiKeySecret>, ProblemHttpResult>> Rotate(Guid keyId, RotateApiKeyRequest req, HttpContext ctx, ICurrentUser me, AppDbContext db)
     {
         if (req.GraceHours is < 0 or > MaxGraceHours) return Problems.BadRequest($"Grace period must be 0-{MaxGraceHours} hours.");
         var now = DateTime.UtcNow;
@@ -207,6 +211,7 @@ public static class ApiKeysEndpoints
         if (old is null) return Problems.NotFound("Active API key not found.");
         // Once only: otherwise repeated rotation mints unlimited live keys from one.
         if (old.RotatedAt is not null) return Problems.BadRequest("This key was already rotated. Rotate its replacement instead.");
+        if (IdentityModule.ConfirmOwner(ctx, await db.Set<User>().AsNoTracking().SingleAsync(u => u.Id == me.Id), req.CurrentPassword) is { } denied) return denied;
         var (key, token) = NewKey(me.Id, old.Name, old.Scope, old.LifetimeDays);
         old.RotatedAt = now;
         var graceEnd = now.AddHours(req.GraceHours);

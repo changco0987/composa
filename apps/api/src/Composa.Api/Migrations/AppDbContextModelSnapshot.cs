@@ -445,6 +445,9 @@ namespace Composa.Api.Migrations
                         .HasMaxLength(254)
                         .HasColumnType("varchar(254)");
 
+                    b.Property<bool>("EmailVerified")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<int>("FailedLoginCount")
                         .HasColumnType("int");
 
@@ -509,6 +512,28 @@ namespace Composa.Api.Migrations
                     b.HasKey("UserId");
 
                     b.ToTable("UserAvatars", (string)null);
+                });
+
+            modelBuilder.Entity("Composa.Api.Modules.Identity.UserSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime>("LastSeenAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("char(36)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("Sessions", (string)null);
                 });
 
             modelBuilder.Entity("Composa.Api.Modules.Releases.ReleaseVersion", b =>
@@ -673,6 +698,15 @@ namespace Composa.Api.Migrations
                 });
 
             modelBuilder.Entity("Composa.Api.Modules.Identity.UserAvatar", b =>
+                {
+                    b.HasOne("Composa.Api.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Composa.Api.Modules.Identity.UserSession", b =>
                 {
                     b.HasOne("Composa.Api.Modules.Identity.User", null)
                         .WithMany()

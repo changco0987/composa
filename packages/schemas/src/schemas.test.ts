@@ -22,6 +22,22 @@ describe("tokensToCss", () => {
   });
 });
 
+describe("CSS export safety", () => {
+  it("drops values that could end the declaration, inject rules or @import", () => {
+    const doc = { name: "x", color: { tokens: [
+      { name: "color-ok", value: "#0b5d7a" },
+      { name: "color-evil", value: "red; } body{display:none} @import url(https://evil.example/x.css); :root{ --x: red" },
+    ] }, type: { families: { sans: '"Inter", system-ui, sans-serif', "x;}": "red" } } } as unknown as TokenDocument;
+    for (const out of [tokensToCss(doc), toTailwindTheme(doc)]) {
+      expect(out).toContain("--color-ok: #0b5d7a;");
+      expect(out).toContain('--font-sans: "Inter", system-ui, sans-serif;');
+      expect(out).not.toContain("evil");
+      expect(out).not.toContain("display:none");
+      expect(out).not.toContain("x;}");
+    }
+  });
+});
+
 describe("validateTokenDocument", () => {
   it("accepts the fixture", () => expect(validateTokenDocument(fixture)).toEqual([]));
   it("rejects duplicate names across categories", () => {

@@ -316,9 +316,13 @@ test("command palette, archiving (read-only, Archived list, restore), back to to
   // Back to top appears after scrolling down a long page.
   await page.goto("/account/settings");
   await page.setViewportSize({ width: 1280, height: 500 });
-  await page.mouse.wheel(0, 3000);
+  // Scroll once the page has content (while it loads it's too short to scroll), and again if the first wheel landed early.
+  await expect(page.getByRole("heading", { name: "Account settings", level: 1 })).toBeVisible();
   const top = page.getByRole("button", { name: "Back to top" });
-  await expect(top).toBeVisible();
+  await expect(async () => {
+    await page.mouse.wheel(0, 3000);
+    await expect(top).toBeVisible({ timeout: 1000 });
+  }).toPass();
   await top.click();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
   await expect(top).toHaveCount(0);

@@ -15,7 +15,7 @@ public class ApiKeyAndMcpTests(ApiFixture api)
 {
     private static async Task<(string Token, JsonNode Key)> NewKeyAsync(TestUser u, string scope = "full", int days = 30)
     {
-        var res = await u.Http.PostAsJsonAsync("/api/auth/api-keys", new { name = "agent", scope, expiresInDays = days });
+        var res = await u.Http.PostAsJsonAsync("/api/auth/api-keys", new { name = "agent", scope, expiresInDays = days, currentPassword = ApiFixture.Password });
         Assert.Equal(HttpStatusCode.Created, res.StatusCode);
         var body = (await res.Content.ReadFromJsonAsync<JsonNode>())!;
         return ((string)body["token"]!, body["key"]!);
@@ -65,17 +65,17 @@ public class ApiKeyAndMcpTests(ApiFixture api)
 
         // Rotation with a grace period: both work, the new key keeps the full lifetime, and a key rotates only once.
         var id = (string)key["id"]!;
-        var r1 = (await (await u.Http.PostAsJsonAsync($"/api/auth/api-keys/{id}/rotate", new { graceHours = 24 })).Content.ReadFromJsonAsync<JsonNode>())!;
+        var r1 = (await (await u.Http.PostAsJsonAsync($"/api/auth/api-keys/{id}/rotate", new { graceHours = 24, currentPassword = ApiFixture.Password })).Content.ReadFromJsonAsync<JsonNode>())!;
         var token2 = (string)r1["token"]!;
         Assert.Equal(HttpStatusCode.OK, (await c.GetAsync("/api/auth/me")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Bearer(token2).GetAsync("/api/auth/me")).StatusCode);
         var k2 = r1["key"]!;
         Assert.Equal(30, ((DateTime)k2["expiresAt"]! - (DateTime)k2["createdAt"]!).TotalDays, 0.01);
-        Assert.Equal(HttpStatusCode.BadRequest, (await u.Http.PostAsJsonAsync($"/api/auth/api-keys/{id}/rotate", new { graceHours = 168 })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await u.Http.PostAsJsonAsync($"/api/auth/api-keys/{id}/rotate", new { graceHours = 168, currentPassword = ApiFixture.Password })).StatusCode);
 
         // With no grace the replaced key stops at once.
         var id2 = (string)k2["id"]!;
-        var r2 = (await (await u.Http.PostAsJsonAsync($"/api/auth/api-keys/{id2}/rotate", new { graceHours = 0 })).Content.ReadFromJsonAsync<JsonNode>())!;
+        var r2 = (await (await u.Http.PostAsJsonAsync($"/api/auth/api-keys/{id2}/rotate", new { graceHours = 0, currentPassword = ApiFixture.Password })).Content.ReadFromJsonAsync<JsonNode>())!;
         Assert.Equal(HttpStatusCode.Unauthorized, (await Bearer(token2).GetAsync("/api/auth/me")).StatusCode);
         var token3 = (string)r2["token"]!;
         Assert.Equal(HttpStatusCode.OK, (await Bearer(token3).GetAsync("/api/auth/me")).StatusCode);
@@ -97,7 +97,7 @@ public class ApiKeyAndMcpTests(ApiFixture api)
         var b = await api.NewUserAsync("B");
         var (_, key) = await NewKeyAsync(a);
         Assert.Equal(HttpStatusCode.NotFound, (await b.Http.DeleteAsync($"/api/auth/api-keys/{(string)key["id"]!}")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await b.Http.PostAsJsonAsync($"/api/auth/api-keys/{(string)key["id"]!}/rotate", new { graceHours = 0 })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await b.Http.PostAsJsonAsync($"/api/auth/api-keys/{(string)key["id"]!}/rotate", new { graceHours = 0, currentPassword = ApiFixture.Password })).StatusCode);
         Assert.Equal("[]", await b.Http.GetStringAsync("/api/auth/api-keys"));
     }
 

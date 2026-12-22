@@ -132,6 +132,7 @@ public static class ReleasesModule
         var (imp, error) = await ReadZip(file);
         if (error is not null) return error;
         var dsName = NameFor(imp!, file.FileName, name);
+        if (await catalog.CannotCreateAsync(me.Id) is { } full) return Problems.BadRequest(full);
         var id = catalog.Create(dsName, "", me.Id);
         await ApplySnapshot(id, await ToSnapshot(imp!, dsName, b => blobs.AddAsync(id, b)), contributors);
         await activity.RecordAsync(id, "design-system.import", $"Imported \"{dsName}\" from zip");
@@ -172,6 +173,7 @@ public static class ReleasesModule
         var name = (req.Name ?? "").Trim();
         if (name.Length == 0) name = $"Copy of {(string?)snap["name"]}"[..Math.Min(100, 8 + ((string?)snap["name"] ?? "").Length)];
         if (name.Length > 100) return Problems.Invalid(["Name must be at most 100 characters."]);
+        if (await catalog.CannotCreateAsync(me.Id) is { } full) return Problems.BadRequest(full);
         var newId = catalog.Create(name, (string?)snap["description"] ?? "", me.Id);
         foreach (var sha in (snap["assets"] as JsonArray ?? []).Select(a => (string?)a?["sha256"]).OfType<string>().Distinct())
             if (await blobs.GetAsync(id, sha) is { } bytes) await blobs.AddAsync(newId, bytes);

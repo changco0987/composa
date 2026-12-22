@@ -259,6 +259,7 @@ public static partial class IdentityModule
             return Problems.Unauthorized("That code didn't work. Check your authenticator app, or use a recovery code.");
         }
         ClearFailures(user);
+        PasswordThrottle.Clear(user.Id, ctx);
         await db.SaveChangesAsync();
         ctx.Response.Cookies.Delete(PendingCookie, ShortCookie(ctx));
         await SignIn(ctx, user);

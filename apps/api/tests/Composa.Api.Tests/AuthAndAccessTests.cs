@@ -75,9 +75,15 @@ public class AuthAndAccessTests(ApiFixture api)
         var a = await api.NewUserAsync("zqsearch");
         var b = await api.NewUserAsync("zqsearch");
         var hits = (await a.Http.GetFromJsonAsync<JsonArray>("/api/users?query=zqsearch"))!;
-        Assert.Contains(hits, h => (string)h!["email"]! == b.Email);
-        Assert.DoesNotContain(hits, h => (string)h!["email"]! == a.Email);
+        Assert.Contains(hits, h => (string)h!["id"]! == b.Id.ToString());
+        Assert.DoesNotContain(hits, h => (string)h!["id"]! == a.Id.ToString());
+        Assert.All(hits, h => Assert.Null(h!["email"]?.GetValue<string>())); // a name search never shows emails
         Assert.Empty((await a.Http.GetFromJsonAsync<JsonArray>("/api/users?query=z"))!);
+        // Emails match only in full, and then the email is shown; part of one finds nobody.
+        var full = (await a.Http.GetFromJsonAsync<JsonArray>($"/api/users?query={Uri.EscapeDataString(b.Email.ToUpperInvariant())}"))!;
+        Assert.Equal(b.Email, (string)full.Single()!["email"]!);
+        Assert.False((bool)full.Single()!["emailVerified"]!);
+        Assert.Empty((await a.Http.GetFromJsonAsync<JsonArray>($"/api/users?query={Uri.EscapeDataString(b.Email[..^3])}"))!);
     }
 
     [Fact]

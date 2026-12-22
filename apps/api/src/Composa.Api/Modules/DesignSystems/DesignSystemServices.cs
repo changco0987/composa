@@ -52,6 +52,10 @@ internal sealed class DesignSystemCatalog(AppDbContext db, IReleaseInfo releases
     public Task<DesignSystemInfo?> GetAsync(Guid id, CancellationToken ct = default) =>
         db.Set<DesignSystem>().AsNoTracking().Where(d => d.Id == id).Select(d => new DesignSystemInfo(d.Id, d.Name, d.Description)).SingleOrDefaultAsync(ct);
 
+    public async Task<string?> CannotCreateAsync(Guid ownerId, CancellationToken ct = default) =>
+        await db.Set<DesignSystem>().CountAsync(d => d.OwnerId == ownerId, ct) >= Quotas.OwnedDesignSystems
+            ? $"You can own at most {Quotas.OwnedDesignSystems} design systems. Delete or hand over one first." : null;
+
     public Guid Create(string name, string description, Guid ownerId)
     {
         var now = DateTime.UtcNow;
