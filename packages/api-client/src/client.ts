@@ -68,8 +68,9 @@ export const api = {
   },
   apiKeys: {
     list: () => get<T.ApiKeyDto[]>("/auth/api-keys"),
-    create: (b: { name: string; scope: T.ApiKeyScope; expiresInDays: number }) => send<T.ApiKeySecret>("POST", "/auth/api-keys", b),
-    rotate: (keyId: string, graceHours: number) => send<T.ApiKeySecret>("POST", `/auth/api-keys/${keyId}/rotate`, { graceHours }),
+    // currentPassword: Google-only accounts leave it out and confirm with Google first (googleUrl("reauth", …)).
+    create: (b: { name: string; scope: T.ApiKeyScope; expiresInDays: number; currentPassword?: string }) => send<T.ApiKeySecret>("POST", "/auth/api-keys", b),
+    rotate: (keyId: string, graceHours: number, currentPassword?: string) => send<T.ApiKeySecret>("POST", `/auth/api-keys/${keyId}/rotate`, { graceHours, currentPassword }),
     revoke: (keyId: string) => send<void>("DELETE", `/auth/api-keys/${keyId}`),
   },
   designSystems: {

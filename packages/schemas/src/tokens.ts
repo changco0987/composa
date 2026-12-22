@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { breaksCss } from "./css.ts";
 
 export const TOKEN_NAME_RE = /^[a-z0-9][a-z0-9-]{0,99}$/;
 export const MAX_DOC_BYTES = 512 * 1024;
@@ -7,15 +8,18 @@ const name = z.string()
   .min(1, { error: "Name is required", abort: true })
   .regex(TOKEN_NAME_RE, "Use lowercase letters, numbers and dashes, like space-4 (up to 100 characters)");
 const text = (max: number) => z.string().max(max, `Must be at most ${max} characters`);
-const token = z.looseObject({ name, value: text(500), usage: text(2000).optional() });
+// Same rule as the API: these are written into CSS as is.
+const cssValue = text(500).refine((s) => !breaksCss(s), "Can't contain ; { } < > @, line breaks or end with \\");
+const cssOrNumber = z.union([cssValue, z.number()]);
+const token = z.looseObject({ name, value: cssValue, usage: text(2000).optional() });
 const tokenGroup = z.looseObject({ tokens: z.array(token) });
 
 const typeStyle = z.looseObject({
   name,
-  fontSize: text(500).optional(),
-  lineHeight: z.union([z.string(), z.number()]).optional(),
-  letterSpacing: z.union([z.string(), z.number()]).optional(),
-  fontWeight: z.union([z.string(), z.number()]).optional(),
+  fontSize: cssValue.optional(),
+  lineHeight: cssOrNumber.optional(),
+  letterSpacing: cssOrNumber.optional(),
+  fontWeight: cssOrNumber.optional(),
   usage: text(2000).optional(),
 });
 
@@ -27,7 +31,7 @@ export const TokenDocumentSchema = z
     type: z
       .looseObject({
         fonts: z.array(z.unknown()).optional(),
-        families: z.record(z.string(), z.string()).optional(),
+        families: z.record(z.string(), cssValue).optional(),
         groups: z.array(z.looseObject({ name: z.string(), family: z.string().optional(), styles: z.array(typeStyle) })).optional(),
       })
       .optional(),

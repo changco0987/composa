@@ -41,7 +41,7 @@ internal sealed class TokensContributor(AppDbContext db) : ISnapshotContributor
 
     public async Task RestoreAsync(Guid dsId, JsonNode part)
     {
-        var errors = TokenDocumentValidator.Validate(part);
+        var errors = TokenDocumentValidator.Validate(part, checkCss: false); // older releases may hold values the editor now refuses
         if (errors.Count > 0) throw new SnapshotValidationException("Invalid tokens: " + string.Join("; ", errors.Take(5)));
         var row = await db.Set<TokenSet>().SingleOrDefaultAsync(t => t.DesignSystemId == dsId);
         if (row is null) db.Add(row = new TokenSet { Id = Guid.NewGuid(), DesignSystemId = dsId });

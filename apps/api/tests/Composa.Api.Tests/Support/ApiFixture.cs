@@ -30,6 +30,8 @@ public sealed class ApiFixture : IAsyncLifetime
             b.UseSetting("ConnectionStrings:Default", connectionString);
             b.UseSetting("RateLimit:AuthPerMinute", "100000");
             b.UseSetting("RateLimit:ApiKeyPerMinute", "100000");
+            b.UseSetting("RateLimit:WritePerMinute", "100000");
+            b.UseSetting("RateLimit:SearchPerMinute", "100000");
             // MCP tools call the API over loopback; in tests "loopback" is the in-memory TestServer.
             b.UseSetting("Mcp:SelfBaseUrl", "http://localhost/");
             b.ConfigureTestServices(s => s.AddHttpClient(SelfApi.ClientName)
@@ -47,6 +49,15 @@ public sealed class ApiFixture : IAsyncLifetime
         _factory?.Dispose();
         await using var ctx = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseMySql(ConnectionString, new MySqlServerVersion(new Version(8, 0, 46))).Options);
         await ctx.Database.EnsureDeletedAsync();
+    }
+
+    public const string Password = "correct-horse-1";
+
+    /// <summary>As if the user had signed in with a Google account using this address.</summary>
+    public async Task VerifyEmailAsync(Guid userId)
+    {
+        await using var ctx = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseMySql(ConnectionString, new MySqlServerVersion(new Version(8, 0, 46))).Options);
+        await ctx.Set<Composa.Api.Modules.Identity.User>().Where(u => u.Id == userId).ExecuteUpdateAsync(s => s.SetProperty(u => u.EmailVerified, true));
     }
 
     public HttpClient Anonymous() => Factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true, AllowAutoRedirect = false });

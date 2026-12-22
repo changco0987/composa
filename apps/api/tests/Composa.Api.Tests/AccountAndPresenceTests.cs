@@ -64,7 +64,7 @@ public class AccountAndPresenceTests(ApiFixture api)
     public async Task Account_settings_refuse_api_keys()
     {
         var u = await api.NewUserAsync();
-        var key = (await (await u.Http.PostAsJsonAsync("/api/auth/api-keys", new { name = "k", scope = "full", expiresInDays = 1 })).Content.ReadFromJsonAsync<JsonNode>())!;
+        var key = (await (await u.Http.PostAsJsonAsync("/api/auth/api-keys", new { name = "k", scope = "full", expiresInDays = 1, currentPassword = ApiFixture.Password })).Content.ReadFromJsonAsync<JsonNode>())!;
         var bot = api.Factory.CreateClient();
         bot.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", (string)key["token"]!);
         Assert.Equal(HttpStatusCode.OK, (await bot.GetAsync("/api/auth/me")).StatusCode);
