@@ -307,7 +307,7 @@ public static partial class IdentityModule
     private static async Task<Results<Ok<TwoFactorSetup>, ProblemHttpResult>> SetupTwoFactor(PasswordRequest req, ICurrentUser me, AppDbContext db, IPasswordHasher<User> hasher, IDataProtectionProvider dp)
     {
         var u = await db.Set<User>().SingleAsync(x => x.Id == me.Id);
-        if (!PasswordOk(hasher, u, req.Password)) return WrongPassword();
+        if (!PasswordOk(hasher, u, req.Password)) return WrongPassword(u);
         if (u.TwoFactorEnabled) return Problems.BadRequest("Two-factor authentication is already on. Turn it off first to use a new authenticator.");
         var secret = RandomNumberGenerator.GetBytes(20);
         u.TotpSecret = Convert.ToBase64String(SecretProtector(dp).Protect(secret)); // stays inactive until a code proves the app has it
@@ -341,7 +341,7 @@ public static partial class IdentityModule
     private static async Task<Results<NoContent, ProblemHttpResult>> DisableTwoFactor(DisableTwoFactorRequest req, ICurrentUser me, AppDbContext db, IPasswordHasher<User> hasher, IDataProtectionProvider dp)
     {
         var u = await db.Set<User>().SingleAsync(x => x.Id == me.Id);
-        if (!PasswordOk(hasher, u, req.Password)) return WrongPassword();
+        if (!PasswordOk(hasher, u, req.Password)) return WrongPassword(u);
         if (!u.TwoFactorEnabled) return TypedResults.NoContent();
         if (!await CheckSecondFactor(db, dp, u, req.Code))
         {
@@ -381,7 +381,7 @@ public static partial class IdentityModule
     {
         var u = await db.Set<User>().AsNoTracking().SingleAsync(x => x.Id == me.Id);
         // The password again: a stolen session must not be able to add a way back in.
-        if (!PasswordOk(hasher, u, req.Password)) return WrongPassword();
+        if (!PasswordOk(hasher, u, req.Password)) return WrongPassword(u);
         var existing = await db.Set<Passkey>().Where(p => p.UserId == u.Id).Select(p => p.CredentialId).ToListAsync();
         var options = Fido(ctx, config).RequestNewCredential(new RequestNewCredentialParams
         {

@@ -40,7 +40,7 @@ Composa turns a design system — tokens, components, guidelines and brand asset
 | Client data | TanStack Query, React Hook Form, Zod |
 | Backend | ASP.NET Core minimal APIs on .NET 10, C# |
 | Data | MySQL 8, Entity Framework Core 9, Pomelo provider |
-| Auth | Local accounts, `PasswordHasher`, HttpOnly cookie |
+| Auth | Local accounts, `PasswordHasher`, HttpOnly cookie; passkeys, two-factor and optional Google sign-in |
 | API docs | OpenAPI (built in), Swagger UI, TypeScript types generated with openapi-typescript |
 | Tests | xUnit + NetArchTest (backend), Vitest + Testing Library (frontend), Playwright (end-to-end) |
 | Tooling | pnpm workspaces |

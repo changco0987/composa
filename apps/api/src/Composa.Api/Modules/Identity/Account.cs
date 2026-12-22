@@ -4,6 +4,7 @@ using Composa.Api.Modules.Identity.Contracts;
 using Composa.Api.Shared;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -51,9 +52,11 @@ public static partial class IdentityModule
     }
 
     private static bool PasswordOk(IPasswordHasher<User> hasher, User u, string? password) =>
-        hasher.VerifyHashedPassword(u, u.PasswordHash, password ?? "") != PasswordVerificationResult.Failed;
+        HasPassword(u) && hasher.VerifyHashedPassword(u, u.PasswordHash, password ?? "") != PasswordVerificationResult.Failed;
 
-    private static ProblemHttpResult WrongPassword() => Problems.BadRequest("Your current password is incorrect.");
+    private static ProblemHttpResult WrongPassword(User u) => HasPassword(u)
+        ? Problems.BadRequest("Your current password is incorrect.")
+        : Problems.BadRequest("Your account signs in with Google and has no password yet. Set one in Account settings first.");
 
     private static async Task<Results<Ok<MeDto>, ProblemHttpResult>> UpdateProfile(UpdateProfileRequest req, HttpContext ctx, ICurrentUser me, AppDbContext db)
     {
@@ -74,7 +77,7 @@ public static partial class IdentityModule
     private static async Task<Results<Ok<MeDto>, ProblemHttpResult>> ChangeEmail(ChangeEmailRequest req, ICurrentUser me, AppDbContext db, IPasswordHasher<User> hasher)
     {
         var u = await db.Set<User>().SingleAsync(x => x.Id == me.Id);
-        if (!PasswordOk(hasher, u, req.CurrentPassword)) return WrongPassword();
+        if (!PasswordOk(hasher, u, req.CurrentPassword)) return WrongPassword(u);
         var email = (req.Email ?? "").Trim().ToLowerInvariant();
         if (email.Length > 254 || !EmailRx().IsMatch(email)) return Problems.Invalid(["Enter a valid email address."]);
         if (email == u.Email) return TypedResults.Ok(MeDto.From(u));
@@ -85,11 +88,15 @@ public static partial class IdentityModule
         return TypedResults.Ok(MeDto.From(u));
     }
 
-    private static async Task<Results<NoContent, ProblemHttpResult>> ChangePassword(ChangePasswordRequest req, HttpContext ctx, ICurrentUser me, AppDbContext db, IPasswordHasher<User> hasher)
+    private static async Task<Results<NoContent, ProblemHttpResult>> ChangePassword(ChangePasswordRequest req, HttpContext ctx, ICurrentUser me, AppDbContext db,
+        IPasswordHasher<User> hasher, IDataProtectionProvider dp)
     {
         var u = await db.Set<User>().SingleAsync(x => x.Id == me.Id);
-        if (!PasswordOk(hasher, u, req.CurrentPassword)) return WrongPassword();
+        // Before the checks below: a Google-only account's one-use confirmation must survive a rejected new password.
         if (req.NewPassword is null || req.NewPassword.Length is < 8 or > 128) return Problems.Invalid(["Password must be 8-128 characters."]);
+        // A Google-only account has no password to give: it proves Google again instead (GET /google?intent=reauth).
+        if (!HasPassword(u) ? !TakeReauth(ctx, dp, u) : !PasswordOk(hasher, u, req.CurrentPassword))
+            return HasPassword(u) ? WrongPassword(u) : Problems.BadRequest("Confirm with Google first, then set your password within 5 minutes.");
         var hash = hasher.HashPassword(u, req.NewPassword);
         // A changed password ends every other session.
         if (!await BumpSession(ctx, db, u, hash)) return Problems.Unauthorized();
@@ -126,7 +133,7 @@ public static partial class IdentityModule
         IPasswordHasher<User> hasher, IUserMemberships memberships)
     {
         var u = await db.Set<User>().SingleAsync(x => x.Id == me.Id);
-        if (!PasswordOk(hasher, u, req.CurrentPassword)) return WrongPassword();
+        if (!PasswordOk(hasher, u, req.CurrentPassword)) return WrongPassword(u);
         await using (var tx = await db.Database.BeginTransactionAsync())
         {
             // Delete first: that locks the row, so an ownership transfer to us either finished before (and is counted below)

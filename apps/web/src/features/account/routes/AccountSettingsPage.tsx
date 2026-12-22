@@ -1,15 +1,16 @@
-import { ApiError, type MeDto } from "@composa/api-client";
+import { api, ApiError, type MeDto } from "@composa/api-client";
 import { ImagePlus, KeyRound, LogOut, Trash2 } from "lucide-react";
-import { useState, type FormEvent, type ReactNode } from "react";
-import { Link, useNavigate } from "react-router";
-import { useMe } from "../../../shared/api/hooks.ts";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router";
+import { useAuthProviders, useMe } from "../../../shared/api/hooks.ts";
+import { GoogleIcon } from "../../../shared/GoogleIcon.tsx";
 import { Avatar } from "../../../shared/Avatar.tsx";
 import { setReduceMotion, useReduceMotion } from "../../../shared/motion.ts";
 import { setThemePref, useTheme, type ThemePref } from "../../../shared/theme.ts";
 import { toast } from "../../../shared/toast.tsx";
 import { Button, Card, ConfirmDialog, ErrorBox, Field, Input, Loading, PageTitle, PasswordInput } from "../../../shared/ui.tsx";
 import { Security } from "../components/Security.tsx";
-import { useChangeEmail, useChangePassword, useDeleteAccount, useDeleteAvatar, useSignOutOthers, useUpdateProfile, useUploadAvatar } from "../api/queries.ts";
+import { useChangeEmail, useChangePassword, useDeleteAccount, useDeleteAvatar, useGoogleConnect, useGoogleDisconnect, useSignOutOthers, useUpdateProfile, useUploadAvatar } from "../api/queries.ts";
 
 const AVATAR_PX = 256;
 const errorText = (e: unknown) => (e instanceof ApiError ? e.message : e instanceof Error ? e.message : null);
@@ -98,6 +99,81 @@ function Email({ me }: { me: MeDto }) {
   );
 }
 
+/** A Google-only account: confirm with Google, then set a first password within 5 minutes. */
+function FirstPassword({ confirmed }: { confirmed: boolean }) {
+  const change = useChangePassword();
+  const [next, setNext] = useState(""), [confirm, setConfirm] = useState("");
+  const mismatch = confirm.length > 0 && next !== confirm;
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    change.mutate({ currentPassword: "", newPassword: next }, { onSuccess: () => toast("Password set. Other browsers were signed out.") });
+  };
+  return (
+    <Section title="Password" description="You sign in with Google. Set a password too, so you can sign in without it and use the settings that ask for your password.">
+      {confirmed ? (
+        <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
+          <Field label="New password">{(i) => <PasswordInput id={i} autoComplete="new-password" minLength={8} maxLength={128} value={next} onChange={(e) => setNext(e.target.value)} />}</Field>
+          <Field label="Confirm new password" error={mismatch ? "Passwords don't match" : undefined}>{(i) => <PasswordInput id={i} autoComplete="new-password" maxLength={128} value={confirm} onChange={(e) => setConfirm(e.target.value)} />}</Field>
+          <div className="sm:col-span-2"><Err error={change.error} /></div>
+          <div><Button type="submit" variant="primary" disabled={change.isPending || next.length < 8 || next !== confirm}>Set password</Button></div>
+        </form>
+      ) : (
+        <>
+          <p className="mb-3 text-sm text-neutral-600">First confirm it's you with Google. You then have 5 minutes to set the password.</p>
+          <Button onClick={() => location.assign(api.auth.googleUrl("reauth", "/account/settings"))}><GoogleIcon />Confirm with Google</Button>
+        </>
+      )}
+    </Section>
+  );
+}
+
+const GOOGLE_RESULTS: Record<string, string> = {
+  connected: "Google connected. You can now sign in with it.",
+  confirmed: "Confirmed with Google. Set your password now.",
+  "in-use": "That Google account is already connected to another Composa account.",
+  "wrong-account": "That's not the Google account connected to Composa. Try again with the right one.",
+  expired: "That took too long. Enter your password and try again.",
+  "google-cancelled": "Google was cancelled. Nothing changed.",
+  "google-failed": "Google didn't work. Nothing changed. Please try again.",
+};
+
+function GoogleAccount({ me }: { me: MeDto }) {
+  const connect = useGoogleConnect(), disconnect = useGoogleDisconnect();
+  const [password, setPassword] = useState("");
+  const [confirming, setConfirming] = useState(false);
+  return (
+    <Section title="Google" description={me.googleConnected ? "You can sign in with your Google account." : "Sign in with your Google account as well as your password."}>
+      {me.googleConnected ? (
+        <>
+          <p className="mb-3 flex items-center gap-2 text-sm"><GoogleIcon />Connected</p>
+          {me.hasPassword
+            ? <Button onClick={() => setConfirming(true)}>Disconnect Google</Button>
+            : <p className="text-sm text-neutral-600">Set a password before you disconnect Google, so you can still sign in.</p>}
+          <Err error={disconnect.error} />
+          <ConfirmDialog open={confirming} onOpenChange={setConfirming} title="Disconnect Google?" confirmLabel="Disconnect" busy={disconnect.isPending}
+            description="You'll sign in with your email and password. You can connect Google again at any time."
+            onConfirm={() => disconnect.mutate(undefined, { onSuccess: () => { toast("Google disconnected"); setConfirming(false); } })} />
+        </>
+      ) : (
+        <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => {
+          e.preventDefault();
+          // The password first (checked by the server), then a full-page visit to Google and back.
+          connect.mutateAsync(password).then(() => location.assign(api.auth.googleUrl("connect", "/account/settings")), () => {});
+        }}>
+          <div className="min-w-56 flex-1"><Field label="Current password">{(i) => <PasswordInput id={i} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />}</Field></div>
+          <Button type="submit" disabled={!password || connect.isPending}><GoogleIcon />Connect Google</Button>
+          <div className="w-full"><Err error={connect.error} /></div>
+        </form>
+      )}
+    </Section>
+  );
+}
+
+/** In place of settings that need a password, for a Google-only account. */
+function NeedsPassword({ title }: { title: string }) {
+  return <Section title={title}><p className="text-sm text-neutral-600">Set a password first (under Password), then you can change this.</p></Section>;
+}
+
 function Password() {
   const change = useChangePassword();
   const [current, setCurrent] = useState(""), [next, setNext] = useState(""), [confirm, setConfirm] = useState("");
@@ -181,6 +257,19 @@ function DeleteAccount() {
 
 export function AccountSettingsPage() {
   const me = useMe();
+  const google = useAuthProviders().data?.google;
+  const [params, setParams] = useSearchParams();
+  const result = params.get("google");
+  const [confirmed, setConfirmed] = useState(false);
+  const shown = useRef<string | null>(null);
+  // Back from Google (?google=…): say what happened once (effects run twice in development), then drop the parameter.
+  useEffect(() => {
+    if (!result || shown.current === result) return;
+    shown.current = result;
+    if (GOOGLE_RESULTS[result]) toast(GOOGLE_RESULTS[result]);
+    if (result === "confirmed") setConfirmed(true);
+    setParams((p) => { p.delete("google"); return p; }, { replace: true });
+  }, [result, setParams]);
   if (me.isLoading) return <Loading />;
   if (me.error || !me.data) return <ErrorBox error={me.error} />;
   return (
@@ -190,11 +279,12 @@ export function AccountSettingsPage() {
       <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-6">
         <div>
           <Profile me={me.data} />
-          <Email me={me.data} />
-          <Password />
+          {me.data.hasPassword ? <Email me={me.data} /> : <NeedsPassword title="Email" />}
+          {me.data.hasPassword ? <Password /> : <FirstPassword confirmed={confirmed} />}
         </div>
         <div>
-          <Security me={me.data} />
+          {(google || me.data.googleConnected) && <GoogleAccount me={me.data} />}
+          {me.data.hasPassword ? <Security me={me.data} /> : <NeedsPassword title="Passkeys and two-factor authentication" />}
           <Sessions />
           <Appearance />
           <Section title="API keys" description="Personal keys for AI assistants and scripts (MCP).">
@@ -202,7 +292,7 @@ export function AccountSettingsPage() {
           </Section>
         </div>
       </div>
-      <DeleteAccount />
+      {me.data.hasPassword ? <DeleteAccount /> : <NeedsPassword title="Delete account" />}
     </div>
   );
 }

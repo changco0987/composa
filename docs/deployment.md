@@ -66,6 +66,7 @@ Environment variables:
 | `MYSQL_PASSWORD` | yes | Database password, letters and numbers only |
 | `CLOUDFLARE_TUNNEL_TOKEN` | for public access | Runs the tunnel (public hostname → `http://localhost:3000`) |
 | `BACKUP_REMOTE`, `RCLONE_CONFIG_*` | recommended | Copies the daily dump off the phone (use an rclone `crypt` remote) |
+| `Google__ClientId`, `Google__ClientSecret` | no | Turns on "Continue with Google" (see [Google sign-in](#google-sign-in)) |
 | `COMPOSA_DATA`, `PORT`, `BACKUP_KEEP` | no | Data folder (default `/var/lib/composa`), port (default 3000), number of dumps kept (default 14) |
 
 The repository token must be read-only: it's stored in Homedroid. Secrets go only in these variables, never in the repository.
@@ -85,6 +86,29 @@ The repository token must be read-only: it's stored in Homedroid. Secrets go onl
    ```
 
 The database, uploads and keys live in `/var/lib/composa`, outside the app folder, so redeploys keep them. The keys (`/var/lib/composa/keys`) are not in the dumps: copy them somewhere private after the first start, and again every few months (ASP.NET adds a new key about every 90 days).
+
+## Google sign-in
+
+Optional, on any of the setups above. Until both values are set, the "Continue with Google" button stays hidden.
+
+1. In [Google Cloud Console](https://console.cloud.google.com/apis/credentials), set up the **OAuth consent screen** (external, app name "Composa", scopes `openid`, `email`, `profile`; no sensitive scopes), then **Create credentials → OAuth client ID → Web application**.
+2. Under **Authorized redirect URIs**, add `https://<your domain>/api/auth/signin-google`. For local development, also add `http://localhost:5175/api/auth/signin-google`. No JavaScript origins are needed: the browser never talks to Google's APIs directly.
+3. Give the API the client ID and secret, and keep the secret out of the repository:
+   - **Homedroid:** environment variables `Google__ClientId` and `Google__ClientSecret`.
+   - **Docker:** `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env`.
+   - **Local:** start the API with `Google__ClientId=<id> Google__ClientSecret=<secret> dotnet run --project apps/api/src/Composa.Api`.
+4. Restart the API, then open the sign-in page: the button appears.
+
+How accounts are matched:
+- A Google account is remembered by its permanent Google ID, not its email.
+- Signing in with Google creates an account if the Google email is verified and no Composa account uses it.
+- If a Composa account already has that email, it isn't linked automatically: the owner signs in with their password and connects Google in **Account settings**.
+- Two-factor authentication still asks for its code after Google.
+- An account created with Google has no password until its owner confirms with Google and sets one in Account settings. Changing the email, passkeys, two-factor and deleting the account need that password.
+
+Turning Google off again (removing the two values) hides the button, and accounts created with Google that never set a password can't sign in until it's back. Rolling the `GoogleSignIn` migration back has the same effect on those accounts, permanently.
+
+If the redirect fails with `redirect_uri_mismatch`, the API is building an `http://` address: check that the proxy sends `X-Forwarded-Proto: https` and `ForwardedHeaders__Enabled=true` is set.
 
 ## 3. Any other server (Docker)
 

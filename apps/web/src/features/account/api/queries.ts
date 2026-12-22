@@ -24,7 +24,18 @@ export const useUpdateProfile = () => useMeMutation((b: { displayName?: string; 
 export const useChangeEmail = () => useMeMutation((b: { email: string; currentPassword: string }) => api.auth.changeEmail(b));
 export const useUploadAvatar = () => useMeMutation((image: Blob) => api.auth.uploadAvatar(image));
 export const useDeleteAvatar = () => useMeMutation(() => api.auth.deleteAvatar());
-export const useChangePassword = () => useMutation({ mutationFn: (b: { currentPassword: string; newPassword: string }) => api.auth.changePassword(b) });
+export function useChangePassword() {
+  const qc = useQueryClient();
+  // Setting a first password changes `hasPassword`.
+  return useMutation({ mutationFn: (b: { currentPassword: string; newPassword: string }) => api.auth.changePassword(b), onSuccess: () => qc.invalidateQueries({ queryKey: k.me }) });
+}
+
+export const useGoogleConnect = () => useMutation({ mutationFn: api.auth.googleConnect });
+
+export function useGoogleDisconnect() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: api.auth.googleDisconnect, onSuccess: () => qc.invalidateQueries({ queryKey: k.me }) });
+}
 export const useSignOutOthers = () => useMutation({ mutationFn: api.auth.signOutOthers });
 export function useDeleteAccount() {
   const qc = useQueryClient();
