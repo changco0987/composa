@@ -21,6 +21,10 @@ public static class AssetRules
 
     public static string? ContentTypeFor(string fileName) => ByExtension.GetValueOrDefault(Path.GetExtension(fileName));
 
+    /// <summary>A group or file name that is safe in paths and response headers: no slashes, quotes, ".." or control characters.</summary>
+    public static bool IsSafeName(string name, int max) =>
+        name.Length >= 1 && name.Length <= max && !name.Contains("..") && !name.Any(c => char.IsControl(c) || c is '/' or '\\' or '"');
+
     /// <summary>Sets the contract's safe-serving headers on an asset response.</summary>
     public static void ApplyServingHeaders(HttpResponse response, string contentType, string fileName)
     {
