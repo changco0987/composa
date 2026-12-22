@@ -1,5 +1,5 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { ArrowLeft, Eye, EyeOff, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, CircleHelp, Eye, EyeOff, X } from "lucide-react";
 import { Link } from "react-router";
 import { forwardRef, useId, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 
@@ -111,4 +111,16 @@ export const PageTitle = ({ children, actions, back }: { children: ReactNode; ac
     )}
     <div className="flex flex-wrap items-end justify-between gap-3"><h1 className="display text-[26px] leading-tight sm:text-[36px]">{children}</h1>{actions && <div className="flex flex-wrap gap-2">{actions}</div>}</div>
   </div>
+);
+
+/** Collapsed "how to" help for a page or section; native <details>, so it works with keyboard and screen readers as is. */
+export const HowTo = ({ title = "How to use this page", children }: { title?: string; children: ReactNode }) => (
+  <details className="group mb-4 rounded-xl border border-neutral-200 bg-surface text-sm">
+    <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl px-4 py-3 font-medium text-neutral-700 hover:text-neutral-900 focus-visible:outline-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
+      <CircleHelp size={16} aria-hidden />{title}<ChevronDown size={16} aria-hidden className="ml-auto transition-transform group-open:rotate-180" />
+    </summary>
+    <div className="space-y-2 border-t border-neutral-200 px-4 py-3 leading-relaxed text-neutral-700 [&_code]:rounded [&_code]:bg-neutral-100 [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-[12px] [&_dt]:font-semibold [&_dt]:text-neutral-900 [&_dd]:mb-2 [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:pl-5">
+      {children}
+    </div>
+  </details>
 );

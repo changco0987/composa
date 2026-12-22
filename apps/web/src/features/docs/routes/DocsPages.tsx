@@ -1,7 +1,7 @@
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { Button, ConfirmDialog, ErrorBox, Loading, PageTitle } from "../../../shared/ui.tsx";
+import { Button, ConfirmDialog, ErrorBox, Loading, HowTo, PageTitle } from "../../../shared/ui.tsx";
 import { useDeleteDoc, useDocs, useSaveDoc } from "../api/queries.ts";
 import { DocForm } from "../components/DocForm.tsx";
 import { DocBody, DocList } from "../components/Views.tsx";
@@ -14,6 +14,10 @@ export function DocsPage() {
   return (
     <div>
       <PageTitle actions={<Link to={`/ds/${id}/docs/new`}><Button variant="primary"><Plus size={14} />New page</Button></Link>}>Docs</PageTitle>
+      <HowTo>
+        <p>Docs are pages of guidance written in Markdown: principles, how to use the components, accessibility rules, changelogs. Click <strong>New page</strong> to write one. Headings, lists, links, tables and code blocks are supported.</p>
+        <p>Pages are part of the draft. They're published with the next release, together with tokens and components.</p>
+      </HowTo>
       <DocList pages={q.data!} hrefFor={(d) => `/ds/${id}/docs/${q.data!.find((x) => x.slug === d.slug)!.id}`} />
     </div>
   );
