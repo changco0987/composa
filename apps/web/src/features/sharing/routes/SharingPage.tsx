@@ -20,7 +20,7 @@ function AddPerson({ id, existing }: { id: string; existing: Set<string> }) {
     <Card className="mb-4">
       <h2 className="mb-3 text-lg font-semibold">Add person</h2>
       <div className="flex flex-wrap items-end gap-3">
-        <Field label="Search by name or email">{(i) => <Input id={i} role="combobox" aria-expanded={list.length > 0} aria-controls="user-results" aria-autocomplete="list" value={text} onChange={(e) => setText(e.target.value)} />}</Field>
+        <Field label="Search by name or full email">{(i) => <Input id={i} role="combobox" aria-expanded={list.length > 0} aria-controls="user-results" aria-autocomplete="list" value={text} onChange={(e) => setText(e.target.value)} />}</Field>
         <Field label="Role for new person">{(i) => <Select id={i} value={role} onChange={(e) => setRole(e.target.value as MemberRole)}><option value="viewer">Viewer</option><option value="editor">Editor</option></Select>}</Field>
       </div>
       {debounced.length >= 2 && (
@@ -28,7 +28,8 @@ function AddPerson({ id, existing }: { id: string; existing: Set<string> }) {
           {list.length === 0 && <li className="p-2 text-sm text-neutral-500">{results.isFetching ? "Searching…" : "No matches"}</li>}
           {list.map((u) => (
             <li key={u.id} role="option" aria-selected="false" className="flex items-center justify-between p-2 text-sm">
-              <span className="flex min-w-0 items-center gap-2"><Avatar userId={u.id} name={u.displayName} version={u.avatarVersion} size={24} /><span className="truncate">{u.displayName} <span className="text-neutral-500">{u.email}</span></span></span>
+              <span className="flex min-w-0 items-center gap-2"><Avatar userId={u.id} name={u.displayName} version={u.avatarVersion} size={24} /><span className="truncate">{u.displayName} {u.email && <span className="text-neutral-500">{u.email}</span>}</span>
+                {!u.emailVerified && <span className="shrink-0 rounded bg-neutral-100 px-1.5 py-0.5 text-xs text-neutral-600" title="Anyone can sign up with any email. This person hasn't proven theirs by signing in with Google, so check who they are before sharing.">Unverified email</span>}</span>
               <Button disabled={setMember.isPending} aria-label={`Add ${u.displayName}`} onClick={() => setMember.mutate({ userId: u.id, role }, { onSuccess: () => { setText(""); setDebounced(""); } })}>Add</Button>
             </li>
           ))}

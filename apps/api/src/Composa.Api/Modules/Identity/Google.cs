@@ -131,11 +131,12 @@ public static partial class IdentityModule
             {
                 if (me.GoogleId != sub) return "/account/settings?google=wrong-account";
                 ctx.Response.Cookies.Append(ReauthCookie, Protector(dp, "GoogleReauth").Protect($"{me.Id}|{me.SessionVersion}", PendingTime), ShortCookie(ctx));
-                return "/account/settings?google=confirmed";
+                return (returnTo == "/" ? "/account/settings" : returnTo.Split('?', '#')[0]) + "?google=confirmed";
             }
             if (me.GoogleId == sub) return "/account/settings?google=connected";
             if (await db.Set<User>().AnyAsync(u => u.GoogleId == sub)) return "/account/settings?google=in-use";
             me.GoogleId = sub;
+            if (VerifiedEmail(google) == me.Email) me.EmailVerified = true;
             try { await db.SaveChangesAsync(); }
             catch (DbUpdateException ex) when (Problems.IsUniqueViolation(ex)) { return "/account/settings?google=in-use"; }
             return "/account/settings?google=connected";
@@ -151,7 +152,7 @@ public static partial class IdentityModule
             var name = (google!.FindFirstValue(ClaimTypes.Name) ?? "").Trim();
             if (name.Length > 100) name = name[..100];
             if (name.Length == 0) name = email[..email.IndexOf('@')];
-            user = new User { Id = Guid.NewGuid(), Email = email, DisplayName = name, GoogleId = sub, CreatedAt = DateTime.UtcNow }; // no password yet
+            user = new User { Id = Guid.NewGuid(), Email = email, DisplayName = name, GoogleId = sub, EmailVerified = true, CreatedAt = DateTime.UtcNow }; // no password yet
             db.Add(user);
             try { await db.SaveChangesAsync(); }
             catch (DbUpdateException ex) when (Problems.IsUniqueViolation(ex))
@@ -161,6 +162,11 @@ public static partial class IdentityModule
                 user = await db.Set<User>().SingleOrDefaultAsync(u => u.GoogleId == sub);
                 if (user is null) return "/login?error=google-email-taken";
             }
+        }
+        if (!user.EmailVerified && VerifiedEmail(google) == user.Email)
+        {
+            user.EmailVerified = true;
+            await db.SaveChangesAsync();
         }
         if (user.TwoFactorEnabled)
         {
@@ -198,6 +204,22 @@ public static partial class IdentityModule
     }
 
     internal static bool HasPassword(User u) => u.PasswordHash.Length > 0;
+
+    /// <summary>The Google account's email, if Google says it's verified; else null.</summary>
+    private static string? VerifiedEmail(ClaimsPrincipal? google) =>
+        google?.FindFirstValue(VerifiedClaim) == "true" ? (google.FindFirstValue(ClaimTypes.Email) ?? "").Trim().ToLowerInvariant() : null;
+
+    /// <summary>
+    /// The account owner, not just whoever holds the session: the current password, or for a Google-only account a Google
+    /// confirmation from the last 5 minutes (GET /google?intent=reauth). Null when confirmed.
+    /// </summary>
+    internal static ProblemHttpResult? ConfirmOwner(HttpContext ctx, User u, string? password)
+    {
+        if (HasPassword(u))
+            return PasswordOk(ctx.RequestServices.GetRequiredService<IPasswordHasher<User>>(), u, password) ? null : WrongPassword(u);
+        return TakeReauth(ctx, ctx.RequestServices.GetRequiredService<IDataProtectionProvider>(), u) ? null
+            : Problems.BadRequest("Confirm with Google first, then try again within 5 minutes.");
+    }
 
     /// <summary>A Google-only account proved Google again in the last 5 minutes (one use).</summary>
     private static bool TakeReauth(HttpContext ctx, IDataProtectionProvider dp, User u)

@@ -11,8 +11,8 @@ function useKeyMutation<V, R>(fn: (v: V) => Promise<R>) {
   const qc = useQueryClient();
   return useMutation({ mutationFn: fn, onSuccess: () => qc.invalidateQueries({ queryKey: key }), onError: (e) => handleMutationError(e) });
 }
-export const useCreateApiKey = () => useKeyMutation((b: { name: string; scope: ApiKeyScope; expiresInDays: number }) => api.apiKeys.create(b));
-export const useRotateApiKey = () => useKeyMutation((b: { id: string; graceHours: number }) => api.apiKeys.rotate(b.id, b.graceHours));
+export const useCreateApiKey = () => useKeyMutation((b: { name: string; scope: ApiKeyScope; expiresInDays: number; currentPassword?: string }) => api.apiKeys.create(b));
+export const useRotateApiKey = () => useKeyMutation((b: { id: string; graceHours: number; currentPassword?: string }) => api.apiKeys.rotate(b.id, b.graceHours, b.currentPassword));
 export const useRevokeApiKey = () => useKeyMutation((id: string) => api.apiKeys.revoke(id));
 
 // Account settings: each returns the fresh user, which replaces the cached "me".

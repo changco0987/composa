@@ -64,12 +64,15 @@ Environment variables:
 | Variable | Required | Purpose |
 |---|---|---|
 | `MYSQL_PASSWORD` | yes | Database password, letters and numbers only |
-| `CLOUDFLARE_TUNNEL_TOKEN` | for public access | Runs the tunnel (public hostname → `http://localhost:3000`) |
+| `CLOUDFLARE_TUNNEL_TOKEN` | for public access | Runs the tunnel (public hostname → `http://127.0.0.1:3000`) |
 | `BACKUP_REMOTE`, `RCLONE_CONFIG_*` | recommended | Copies the daily dump off the phone (use an rclone `crypt` remote) |
 | `Google__ClientId`, `Google__ClientSecret` | no | Turns on "Continue with Google" (see [Google sign-in](#google-sign-in)) |
 | `COMPOSA_DATA`, `PORT`, `BACKUP_KEEP` | no | Data folder (default `/var/lib/composa`), port (default 3000), number of dumps kept (default 14) |
+| `LISTEN` | no | Address nginx listens on. Default `127.0.0.1`: only the tunnel on the phone reaches it, never the Wi-Fi network over plain http. Set `0.0.0.0` to also serve the LAN |
 
 The repository token must be read-only: it's stored in Homedroid. Secrets go only in these variables, never in the repository.
+
+In Cloudflare → your domain → SSL/TLS → Edge Certificates, turn on **Always Use HTTPS** (and HSTS once everything works). Composa also redirects plain-http visits that come through the tunnel to https and sends HSTS on https, but Cloudflare's setting catches them before they reach the phone.
 
 ### Each release
 
@@ -128,6 +131,7 @@ Put TLS in front of port 8080 with a reverse proxy (Caddy, nginx, Traefik or a l
 - Proxy everything to `http://127.0.0.1:8080` and set `X-Forwarded-Proto: https`, so cookies are marked `Secure`.
 - Don't publish the API or database ports; only the web container listens.
 - Passkeys need HTTPS and a stable hostname. If the proxy changes the `Host` header, set `Passkeys__ServerDomain=<your domain>` and `Passkeys__Origins__0=https://<your domain>` on the `api` service.
+- Rate limits and the per-network sign-in lockout key on the client IP. Behind your proxy every visitor arrives from the proxy's address, so they share one budget: on a busy server raise `RateLimit__WritePerMinute` (default 300) and `RateLimit__SearchPerMinute` (default 60) on the `api` service.
 - Hosting the web app and the API on different sites isn't supported by the default setup (it needs `Cors__Origins__0` and `SameSite=None` cookies).
 
 ### Each release

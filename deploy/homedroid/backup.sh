@@ -28,6 +28,9 @@ backup() {
   echo "backup: wrote $DIR/$name ($(wc -c < "$DIR/$name") bytes)"
   if [ -n "${BACKUP_REMOTE:-}" ]; then
     if command -v rclone >/dev/null; then
+      # The dump holds password and API-key hashes: say so loudly if the remote doesn't encrypt (an rclone "crypt" remote).
+      rclone listremotes --long 2>/dev/null | grep -q "^${BACKUP_REMOTE%%:*}:[[:space:]]*crypt" \
+        || echo "backup: WARNING: $BACKUP_REMOTE is not an rclone crypt remote, so the copy off the phone is unencrypted" >&2
       rclone copyto "$DIR/$name" "${BACKUP_REMOTE%/}/$name" || echo "backup: upload to $BACKUP_REMOTE failed" >&2
     else
       echo "backup: BACKUP_REMOTE is set but rclone is missing (redeploy to install it)" >&2
