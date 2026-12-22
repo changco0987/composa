@@ -15,9 +15,9 @@ public sealed record RegisterRequest(string Email, string DisplayName, string Pa
 public sealed record LoginRequest(string Email, string Password);
 public sealed record UserDto(Guid Id, string Email, string DisplayName, long? AvatarVersion);
 /// <summary>The signed-in user, with their own settings.</summary>
-public sealed record MeDto(Guid Id, string Email, string DisplayName, long? AvatarVersion, bool ShowPresence, bool TwoFactorEnabled)
+public sealed record MeDto(Guid Id, string Email, string DisplayName, long? AvatarVersion, bool ShowPresence, bool TwoFactorEnabled, bool HasPassword, bool GoogleConnected)
 {
-    internal static MeDto From(User u) => new(u.Id, u.Email, u.DisplayName, u.AvatarVersion, u.ShowPresence, u.TwoFactorEnabled);
+    internal static MeDto From(User u) => new(u.Id, u.Email, u.DisplayName, u.AvatarVersion, u.ShowPresence, u.TwoFactorEnabled, IdentityModule.HasPassword(u), u.GoogleId != null);
 }
 
 public static partial class IdentityModule
@@ -52,6 +52,7 @@ public static partial class IdentityModule
                 ? (Results<Ok<MeDto>, ProblemHttpResult>)TypedResults.Ok(MeDto.From(u)) : Problems.Unauthorized());
         auth.MapAccountEndpoints();
         auth.MapSecurityEndpoints();
+        auth.MapGoogleEndpoints();
         api.MapGet("/users/{userId:guid}/avatar", Avatar).WithTags("Auth").Produces<byte[]>(200, "image/png").ProducesProblem(404);
 
         api.MapGet("/users", async (string? query, ICurrentUser me, AppDbContext db) =>
@@ -96,13 +97,14 @@ public static partial class IdentityModule
             hasher.HashPassword(new User(), "timing-equaliser"); // keep unknown-email timing close to a real check
             return Problems.Unauthorized();
         }
-        if (user.LockoutEnd > DateTime.UtcNow)
+        if (user.LockoutEnd > DateTime.UtcNow || !HasPassword(user))
         {
-            hasher.HashPassword(user, "timing-equaliser"); // a locked account must not answer faster than a real check
+            // Locked, or Google-only (no password): answer no faster than a real check, so timing reveals neither.
+            hasher.HashPassword(user, "timing-equaliser");
             return Problems.Unauthorized();
         }
 
-        if (hasher.VerifyHashedPassword(user, user.PasswordHash, req.Password ?? "") == PasswordVerificationResult.Failed)
+        if (!PasswordOk(hasher, user, req.Password))
         {
             await RecordFailure(db, user.Id);
             return Problems.Unauthorized();

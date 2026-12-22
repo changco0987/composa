@@ -14,7 +14,7 @@ public class SecurityTests(ApiFixture api)
 {
     private const string Password = "correct-horse-1";
 
-    private static byte[] FromBase32(string s)
+    internal static byte[] FromBase32(string s)
     {
         const string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
         var bytes = new List<byte>();
