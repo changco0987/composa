@@ -367,7 +367,21 @@ test("Google sign-in: hidden until the server has it set up, then it starts the 
   await card.getByRole("button", { name: "Connect Google" }).click();
   await expect(card.getByRole("alert")).toBeVisible(); // the real server: not set up, or wrong password
   await page.goto("/account/settings?google=in-use");
-  await expect(page.getByText("already connected to another Composa account")).toBeVisible();
+  await expect(page.getByText("already connected to another Composa account").first()).toBeVisible(); // the toast and, briefly, its screen-reader copy
   await expect(page).toHaveURL(/\/account\/settings$/);
   expect(errors.filter((e) => !/\b(400|404)\b/.test(e))).toEqual([]);
+});
+
+test("the backoffice is hidden from people who aren't admins", async ({ page }) => {
+  const stamp = Date.now();
+  await page.goto("/register");
+  await page.getByLabel("Display name", { exact: true }).fill(`Plain ${stamp}`);
+  await page.getByLabel("Email", { exact: true }).fill(`plain-${stamp}@example.com`);
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await page.getByRole("button", { name: "Register", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Design systems", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Admin", exact: true })).toHaveCount(0);
+  await page.goto("/admin");
+  await expect(page.getByText("The backoffice is for admins only.")).toBeVisible();
+  expect((await page.request.get("/api/admin/users")).status()).toBe(403);
 });

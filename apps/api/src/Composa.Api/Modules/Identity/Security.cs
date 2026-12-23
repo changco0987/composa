@@ -256,13 +256,15 @@ public static partial class IdentityModule
         if (!await CheckSecondFactor(db, dp, user, req.Code))
         {
             await RecordFailure(db, user.Id);
+            await AccountEvents.RecordAsync(ctx, user.Id, "sign-in.failed", "Wrong two-factor code");
             return Problems.Unauthorized("That code didn't work. Check your authenticator app, or use a recovery code.");
         }
+        if (user.SuspendedAt is not null) return Suspended();
         ClearFailures(user);
         PasswordThrottle.Clear(user.Id, ctx);
         await db.SaveChangesAsync();
         ctx.Response.Cookies.Delete(PendingCookie, ShortCookie(ctx));
-        await SignIn(ctx, user);
+        await SignIn(ctx, user, "two-factor");
         return TypedResults.Ok(MeDto.From(user));
     }
 
@@ -296,10 +298,11 @@ public static partial class IdentityModule
             key.SignCount = result.SignCount;
         }
         catch (Fido2VerificationException) { return fail; }
+        if (user.SuspendedAt is not null) return Suspended();
         key.LastUsedAt = DateTime.UtcNow;
         ClearFailures(user);
         await db.SaveChangesAsync();
-        await SignIn(ctx, user);
+        await SignIn(ctx, user, "passkey");
         return TypedResults.Ok(MeDto.From(user));
     }
 
@@ -336,10 +339,11 @@ public static partial class IdentityModule
             await tx.CommitAsync();
         }
         await BumpSession(ctx, db, u);
+        await AccountEvents.RecordAsync(ctx, u.Id, "two-factor.on");
         return TypedResults.Ok(new RecoveryCodes(codes));
     }
 
-    private static async Task<Results<NoContent, ProblemHttpResult>> DisableTwoFactor(DisableTwoFactorRequest req, ICurrentUser me, AppDbContext db, IPasswordHasher<User> hasher, IDataProtectionProvider dp)
+    private static async Task<Results<NoContent, ProblemHttpResult>> DisableTwoFactor(DisableTwoFactorRequest req, HttpContext ctx, ICurrentUser me, AppDbContext db, IPasswordHasher<User> hasher, IDataProtectionProvider dp)
     {
         var u = await db.Set<User>().SingleAsync(x => x.Id == me.Id);
         if (!PasswordOk(hasher, u, req.Password)) return WrongPassword(u);
@@ -352,6 +356,7 @@ public static partial class IdentityModule
         u.TwoFactorEnabled = false; u.TotpSecret = null; u.LastTotpStep = 0;
         await db.Set<RecoveryCode>().Where(r => r.UserId == u.Id).ExecuteDeleteAsync();
         await db.SaveChangesAsync();
+        await AccountEvents.RecordAsync(ctx, u.Id, "two-factor.off");
         return TypedResults.NoContent();
     }
 
@@ -417,10 +422,14 @@ public static partial class IdentityModule
         var key = new Passkey { Id = Guid.NewGuid(), UserId = me.Id, CredentialId = cred.Id, PublicKey = cred.PublicKey, SignCount = cred.SignCount, Name = name, CreatedAt = DateTime.UtcNow };
         db.Add(key);
         await db.SaveChangesAsync();
+        await AccountEvents.RecordAsync(ctx, me.Id, "passkey.add", key.Name);
         return TypedResults.Ok(new PasskeyDto(key.Id, key.Name, key.CreatedAt, null));
     }
 
-    private static async Task<Results<NoContent, ProblemHttpResult>> DeletePasskey(Guid passkeyId, ICurrentUser me, AppDbContext db) =>
-        await db.Set<Passkey>().Where(p => p.Id == passkeyId && p.UserId == me.Id).ExecuteDeleteAsync() == 1
-            ? TypedResults.NoContent() : Problems.NotFound("Passkey not found");
+    private static async Task<Results<NoContent, ProblemHttpResult>> DeletePasskey(Guid passkeyId, HttpContext ctx, ICurrentUser me, AppDbContext db)
+    {
+        if (await db.Set<Passkey>().Where(p => p.Id == passkeyId && p.UserId == me.Id).ExecuteDeleteAsync() != 1) return Problems.NotFound("Passkey not found");
+        await AccountEvents.RecordAsync(ctx, me.Id, "passkey.remove");
+        return TypedResults.NoContent();
+    }
 }
