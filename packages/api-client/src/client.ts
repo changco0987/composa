@@ -66,6 +66,18 @@ export const api = {
     avatarUrl: (userId: string, version: number | null | undefined) => (version ? `/api/users/${userId}/avatar?v=${version}` : null),
     searchUsers: (query: string) => get<T.UserDto[]>(`/users?query=${encodeURIComponent(query)}`),
   },
+  /** The backoffice: admins only (with two-factor or a passkey). Every action needs a reason, kept in the admin log. */
+  admin: {
+    users: (q: { query?: string; status?: "all" | "active" | "suspended" | "admins"; page?: number }) =>
+      get<T.AdminUserPage>(`/admin/users?${new URLSearchParams(Object.entries(q).filter(([, v]) => v != null && v !== "").map(([k, v]) => [k, String(v)]))}`),
+    user: (id: string) => get<T.AdminUserDetail>(`/admin/users/${id}`),
+    activity: (id: string, before?: string) => get<T.AdminActivity[]>(`/admin/users/${id}/activity${before ? `?before=${encodeURIComponent(before)}` : ""}`),
+    log: (before?: string) => get<T.AdminLogEntry[]>(`/admin/log${before ? `?before=${encodeURIComponent(before)}` : ""}`),
+    act: (id: string, action: "suspend" | "reactivate" | "sign-out" | "revoke-keys" | "reset-security" | "delete", reason: string) =>
+      send<void>("POST", `/admin/users/${id}/${action}`, { reason }),
+    setAdmin: (id: string, isAdmin: boolean, reason: string) => send<void>("PUT", `/admin/users/${id}/admin`, { isAdmin, reason }),
+    handOver: (dsId: string, b: { fromUserId: string; toUserId: string; reason: string }) => send<void>("POST", `/admin/design-systems/${dsId}/hand-over`, b),
+  },
   apiKeys: {
     list: () => get<T.ApiKeyDto[]>("/auth/api-keys"),
     // currentPassword: Google-only accounts leave it out and confirm with Google first (googleUrl("reauth", …)).

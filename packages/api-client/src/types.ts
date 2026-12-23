@@ -8,6 +8,12 @@ type S = components["schemas"];
 
 export type UserDto = S["UserDto"];
 export type MeDto = S["MeDto"];
+export type AdminUserRow = S["AdminUserRow"];
+export type AdminUserPage = S["AdminUserPage"];
+export type AdminUserDetail = S["AdminUserDetail"];
+export type AdminActivity = S["AdminActivity"];
+export type AdminLogEntry = S["AdminLogEntry"];
+export type UserDesignSystem = S["UserDesignSystem"];
 export type AuthProviders = S["AuthProviders"];
 export type PresenceDto = S["PresenceDto"];
 export type ImportPreview = S["ImportPreview"];

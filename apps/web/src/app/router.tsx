@@ -1,5 +1,6 @@
 import { Navigate, createBrowserRouter } from "react-router";
 import { AccountSettingsPage, ApiKeysPage } from "../features/account/index.ts";
+import { AdminLogPage, AdminUserPage, AdminUsersPage } from "../features/admin/index.ts";
 import { AssetsPage } from "../features/assets/index.ts";
 import { LoginPage, RegisterPage, RequireAuth } from "../features/auth/index.ts";
 import { ComponentPage, ComponentsPage, StylesPage } from "../features/components/index.ts";
@@ -23,6 +24,9 @@ export const router = createBrowserRouter([
         { path: "/", element: <HomePage /> },
         { path: "/account/api-keys", element: <ApiKeysPage /> },
         { path: "/account/settings", element: <AccountSettingsPage /> },
+        { path: "/admin", element: <AdminUsersPage /> },
+        { path: "/admin/users/:userId", element: <AdminUserPage /> },
+        { path: "/admin/log", element: <AdminLogPage /> },
         {
           path: "/ds/:id",
           element: <DsGate />,

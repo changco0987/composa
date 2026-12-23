@@ -46,10 +46,20 @@ public interface IDesignSystemCatalog
     Guid Create(string name, string description, Guid ownerId);
 }
 
-/// <summary>A user's footprint in design systems, for account deletion.</summary>
+public sealed record UserDesignSystem(Guid Id, string Name, string Role, DateTime? ArchivedAt);
+public sealed record UserDesignSystemActivity(DateTime At, Guid DesignSystemId, string DesignSystemName, string Action, string Summary);
+
+/// <summary>A user's footprint in design systems, for account deletion and the backoffice.</summary>
 public interface IUserMemberships
 {
     Task<int> CountOwnedAsync(Guid userId, CancellationToken ct = default);
+    Task<Dictionary<Guid, int>> CountOwnedByAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct = default);
+    /// <summary>Every design system the user owns or is a member of; Role is owner, editor or viewer.</summary>
+    Task<UserDesignSystem[]> ListAsync(Guid userId, CancellationToken ct = default);
+    /// <summary>What the user changed in design systems, newest first, older than <paramref name="before"/> if given.</summary>
+    Task<UserDesignSystemActivity[]> ActivityAsync(Guid userId, DateTime? before, int take, CancellationToken ct = default);
+    /// <summary>Admin handover of a design system from one user to another (who must exist). Null when done, else why not.</summary>
+    Task<string?> HandOverAsync(Guid designSystemId, Guid fromUserId, Guid toUserId, CancellationToken ct = default);
     /// <summary>Removes the user from every design system they are a member of (not saved changes: runs immediately).</summary>
     Task RemoveUserAsync(Guid userId, CancellationToken ct = default);
 }

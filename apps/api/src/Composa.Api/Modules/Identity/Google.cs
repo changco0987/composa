@@ -139,6 +139,7 @@ public static partial class IdentityModule
             if (VerifiedEmail(google) == me.Email) me.EmailVerified = true;
             try { await db.SaveChangesAsync(); }
             catch (DbUpdateException ex) when (Problems.IsUniqueViolation(ex)) { return "/account/settings?google=in-use"; }
+            await AccountEvents.RecordAsync(ctx, me.Id, "google.connect");
             return "/account/settings?google=connected";
         }
 
@@ -163,6 +164,7 @@ public static partial class IdentityModule
                 if (user is null) return "/login?error=google-email-taken";
             }
         }
+        if (user.SuspendedAt is not null) return "/login?error=suspended";
         if (!user.EmailVerified && VerifiedEmail(google) == user.Email)
         {
             user.EmailVerified = true;
@@ -179,7 +181,7 @@ public static partial class IdentityModule
             ClearFailures(user);
             await db.SaveChangesAsync();
         }
-        await SignIn(ctx, user);
+        await SignIn(ctx, user, "google");
         return returnTo;
     }
 
@@ -194,12 +196,13 @@ public static partial class IdentityModule
         return TypedResults.NoContent();
     }
 
-    private static async Task<Results<NoContent, ProblemHttpResult>> GoogleDisconnect(ICurrentUser me, AppDbContext db)
+    private static async Task<Results<NoContent, ProblemHttpResult>> GoogleDisconnect(HttpContext ctx, ICurrentUser me, AppDbContext db)
     {
         var u = await db.Set<User>().SingleAsync(x => x.Id == me.Id);
         if (!HasPassword(u)) return Problems.BadRequest("Set a password first, so you can still sign in without Google.");
         u.GoogleId = null;
         await db.SaveChangesAsync();
+        await AccountEvents.RecordAsync(ctx, u.Id, "google.disconnect");
         return TypedResults.NoContent();
     }
 

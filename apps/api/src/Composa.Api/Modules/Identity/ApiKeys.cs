@@ -103,7 +103,7 @@ public sealed class ApiKeyAuthenticationHandler(IOptionsMonitor<AuthenticationSc
         var hash = ApiKeyToken.Hash(token);
         var now = DateTime.UtcNow;
         var row = await db.Set<ApiKey>().AsNoTracking().Where(k => k.TokenHash == hash && k.ExpiresAt > now)
-            .Join(db.Set<User>(), k => k.UserId, u => u.Id, (k, u) => new { k.Id, k.UserId, k.Scope, k.LastUsedAt, u.DisplayName })
+            .Join(db.Set<User>().Where(u => u.SuspendedAt == null), k => k.UserId, u => u.Id, (k, u) => new { k.Id, k.UserId, k.Scope, k.LastUsedAt, u.DisplayName })
             .SingleOrDefaultAsync(Context.RequestAborted);
         if (row is null) return AuthenticateResult.Fail("Invalid or expired API key");
 
@@ -199,6 +199,7 @@ public static class ApiKeysEndpoints
         var (key, token) = NewKey(me.Id, name, req.Scope, req.ExpiresInDays);
         db.Add(key);
         await db.SaveChangesAsync();
+        await AccountEvents.RecordAsync(ctx, me.Id, "api-key.create", $"{name} ({(req.Scope == ApiKeyScope.Read ? "read-only" : "full access")})");
         return TypedResults.Created($"/api/auth/api-keys/{key.Id}", new ApiKeySecret(Dto(key), token));
     }
 
@@ -218,10 +219,15 @@ public static class ApiKeysEndpoints
         if (graceEnd < old.ExpiresAt) old.ExpiresAt = graceEnd;
         db.Add(key);
         await db.SaveChangesAsync();
+        await AccountEvents.RecordAsync(ctx, me.Id, "api-key.rotate", old.Name);
         return TypedResults.Ok(new ApiKeySecret(Dto(key), token));
     }
 
-    private static async Task<Results<NoContent, ProblemHttpResult>> Revoke(Guid keyId, ICurrentUser me, AppDbContext db) =>
-        await db.Set<ApiKey>().Where(k => k.Id == keyId && k.UserId == me.Id).ExecuteDeleteAsync() > 0
-            ? TypedResults.NoContent() : Problems.NotFound("API key not found.");
+    private static async Task<Results<NoContent, ProblemHttpResult>> Revoke(Guid keyId, HttpContext ctx, ICurrentUser me, AppDbContext db)
+    {
+        var name = await db.Set<ApiKey>().Where(k => k.Id == keyId && k.UserId == me.Id).Select(k => k.Name).SingleOrDefaultAsync();
+        if (name is null || await db.Set<ApiKey>().Where(k => k.Id == keyId && k.UserId == me.Id).ExecuteDeleteAsync() == 0) return Problems.NotFound("API key not found.");
+        await AccountEvents.RecordAsync(ctx, me.Id, "api-key.revoke", name);
+        return TypedResults.NoContent();
+    }
 }
