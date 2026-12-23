@@ -21,6 +21,7 @@ const registerSchema = loginSchema.extend({
 /** Where Google sends people back with ?error=. */
 const GOOGLE_ERRORS: Record<string, string> = {
   "google-cancelled": "Google sign-in was cancelled.",
+  suspended: "This account is suspended. Contact the administrator.",
   "google-failed": "Google sign-in didn't work. Please try again.",
   "google-unverified": "That Google account's email isn't verified, so it can't be used to create an account.",
   "google-email-taken": "An account with this email already exists. Sign in with your password, then connect Google in Account settings.",

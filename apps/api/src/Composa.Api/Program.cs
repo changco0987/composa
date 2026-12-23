@@ -119,6 +119,7 @@ if (behindProxy)
 // JSON endpoints stay small; import and asset upload raise their own limit with RequestSizeLimit metadata.
 builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 2 * 1024 * 1024);
 
+IdentityModule.UseAdminEmails(builder.Configuration);
 services.AddIdentityModule().AddDesignSystemsModule().AddTokensModule().AddComponentsModule().AddDocsModule().AddAssetsModule().AddReleasesModule().AddMcpModule();
 
 var app = builder.Build();

@@ -31,6 +31,7 @@ public sealed class ApiFixture : IAsyncLifetime
             b.UseSetting("RateLimit:AuthPerMinute", "100000");
             b.UseSetting("RateLimit:ApiKeyPerMinute", "100000");
             b.UseSetting("RateLimit:WritePerMinute", "100000");
+            b.UseSetting("Admin:Emails", ServerAdminEmail);
             b.UseSetting("RateLimit:SearchPerMinute", "100000");
             // MCP tools call the API over loopback; in tests "loopback" is the in-memory TestServer.
             b.UseSetting("Mcp:SelfBaseUrl", "http://localhost/");
@@ -52,6 +53,15 @@ public sealed class ApiFixture : IAsyncLifetime
     }
 
     public const string Password = "correct-horse-1";
+    public const string ServerAdminEmail = "root-admin@example.test";
+
+    /// <summary>Makes the user an admin (the backoffice also needs a session signed in with two-factor: see AdminTests).</summary>
+    public async Task MakeAdminAsync(Guid userId)
+    {
+        await using var ctx = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseMySql(ConnectionString, new MySqlServerVersion(new Version(8, 0, 46))).Options);
+        await ctx.Set<Composa.Api.Modules.Identity.User>().Where(u => u.Id == userId)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.IsAdmin, true));
+    }
 
     /// <summary>As if the user had signed in with a Google account using this address.</summary>
     public async Task VerifyEmailAsync(Guid userId)
