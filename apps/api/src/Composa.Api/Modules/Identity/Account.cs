@@ -49,9 +49,9 @@ public static partial class IdentityModule
         if (Guid.TryParse(id, out var uid) && SessionId(ctx.Principal) is { } sid)
         {
             var row = await db.Set<User>().AsNoTracking().Where(u => u.Id == uid)
-                .Select(u => new { u.SessionVersion, Seen = db.Set<UserSession>().Where(s => s.Id == sid && s.UserId == uid).Select(s => (DateTime?)s.LastSeenAt).FirstOrDefault() })
+                .Select(u => new { u.SessionVersion, u.SuspendedAt, Seen = db.Set<UserSession>().Where(s => s.Id == sid && s.UserId == uid).Select(s => (DateTime?)s.LastSeenAt).FirstOrDefault() })
                 .SingleOrDefaultAsync();
-            if (row is { Seen: { } seen } && row.SessionVersion == sv)
+            if (row is { Seen: { } seen, SuspendedAt: null } && row.SessionVersion == sv)
             {
                 var now = DateTime.UtcNow;
                 if (now - seen > TimeSpan.FromHours(1)) await db.Set<UserSession>().Where(s => s.Id == sid).ExecuteUpdateAsync(s => s.SetProperty(x => x.LastSeenAt, now));
@@ -85,18 +85,21 @@ public static partial class IdentityModule
         return TypedResults.Ok(MeDto.From(u));
     }
 
-    private static async Task<Results<Ok<MeDto>, ProblemHttpResult>> ChangeEmail(ChangeEmailRequest req, ICurrentUser me, AppDbContext db, IPasswordHasher<User> hasher)
+    private static async Task<Results<Ok<MeDto>, ProblemHttpResult>> ChangeEmail(ChangeEmailRequest req, HttpContext ctx, ICurrentUser me, AppDbContext db, IPasswordHasher<User> hasher)
     {
         var u = await db.Set<User>().SingleAsync(x => x.Id == me.Id);
         if (!PasswordOk(hasher, u, req.CurrentPassword)) return WrongPassword(u);
         var email = (req.Email ?? "").Trim().ToLowerInvariant();
         if (email.Length > 254 || !EmailRx().IsMatch(email)) return Problems.Invalid(["Enter a valid email address."]);
         if (email == u.Email) return TypedResults.Ok(MeDto.From(u));
-        if (await db.Set<User>().AnyAsync(x => x.Email == email)) return Problems.Conflict("Email taken", "An account with this email already exists.");
+        if (await db.Set<User>().AnyAsync(x => x.Email == email) || AdminEmails.Contains(email))
+            return Problems.Conflict("Email taken", "An account with this email already exists.");
+        var old = u.Email;
         u.Email = email;
         u.EmailVerified = false; // proven again by signing in with a Google account that has this address
         try { await db.SaveChangesAsync(); }
         catch (DbUpdateException ex) when (Problems.IsUniqueViolation(ex)) { return Problems.Conflict("Email taken", "An account with this email already exists."); }
+        await AccountEvents.RecordAsync(ctx, u.Id, "email.change", $"{old} → {email}");
         return TypedResults.Ok(MeDto.From(u));
     }
 
@@ -114,6 +117,7 @@ public static partial class IdentityModule
         // A changed password ends every other session, and revokes API keys: they may have been made by whoever knew the old one.
         if (!await BumpSession(ctx, db, u, hash)) return Problems.Unauthorized();
         if (hadPassword) await db.Set<ApiKey>().Where(k => k.UserId == u.Id).ExecuteDeleteAsync(); // a first password replaces nothing
+        await AccountEvents.RecordAsync(ctx, u.Id, hadPassword ? "password.change" : "password.set");
         return TypedResults.NoContent();
     }
 
@@ -143,7 +147,9 @@ public static partial class IdentityModule
     private static async Task<Results<NoContent, ProblemHttpResult>> SignOutOthers(HttpContext ctx, ICurrentUser me, AppDbContext db)
     {
         var u = await db.Set<User>().AsNoTracking().SingleAsync(x => x.Id == me.Id);
-        return await BumpSession(ctx, db, u) ? TypedResults.NoContent() : Problems.Unauthorized(); // this browser stays signed in
+        if (!await BumpSession(ctx, db, u)) return Problems.Unauthorized(); // this browser stays signed in
+        await AccountEvents.RecordAsync(ctx, u.Id, "sessions.end", "Signed out everywhere else");
+        return TypedResults.NoContent();
     }
 
     private static async Task<Results<NoContent, ProblemHttpResult>> DeleteAccount(DeleteAccountRequest req, HttpContext ctx, ICurrentUser me, AppDbContext db,
@@ -161,6 +167,7 @@ public static partial class IdentityModule
             if (owned > 0) // rolled back when tx is disposed
                 return Problems.Conflict("You own design systems", $"You own {owned} design system{(owned == 1 ? "" : "s")}. Transfer or delete {(owned == 1 ? "it" : "them")} first.");
             await memberships.RemoveUserAsync(u.Id);
+            await db.Set<AccountEvent>().Where(e => e.UserId == u.Id && e.ActorId == null).ExecuteDeleteAsync(); // their own history goes with them
             await tx.CommitAsync();
         }
         await ctx.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);

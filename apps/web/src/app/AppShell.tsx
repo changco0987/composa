@@ -1,4 +1,4 @@
-import { KeyRound, LogOut, Menu, Settings, X } from "lucide-react";
+import { KeyRound, LogOut, Menu, Settings, ShieldCheck, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useLogout, useMe } from "../features/auth/index.ts";
@@ -49,6 +49,7 @@ export function AppShell() {
           <div className="hidden items-center gap-1 md:flex">
             <SearchButton />
             <ThemeToggle />
+            {me.data?.isAdmin && <NavLink to="/admin" className={({ isActive }) => `${keysLink} ${isActive ? "bg-neutral-100" : ""}`}><ShieldCheck size={14} />Admin</NavLink>}
             <NavLink to="/account/api-keys" className={({ isActive }) => `${keysLink} ${isActive ? "bg-neutral-100" : ""}`}><KeyRound size={14} />API keys</NavLink>
             {me.data && (
               <NavLink to="/account/settings" aria-label="Account settings" title="Account settings"
@@ -75,6 +76,7 @@ export function AppShell() {
             <div className="flex flex-col gap-1">
               <Link to="/account/settings" className={keysLink} onClick={() => setOpen(false)}><Settings size={14} />Account settings</Link>
               <Link to="/account/api-keys" className={keysLink} onClick={() => setOpen(false)}><KeyRound size={14} />API keys</Link>
+              {me.data?.isAdmin && <Link to="/admin" className={keysLink} onClick={() => setOpen(false)}><ShieldCheck size={14} />Admin</Link>}
               <ThemeToggle />
               <Button onClick={signOut} className="mt-1 justify-center"><LogOut size={14} />Sign out</Button>
             </div>

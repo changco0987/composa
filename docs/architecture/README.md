@@ -31,7 +31,7 @@ Deferred: visual builder (dnd kit), Storybook, Chromatic, Changesets, Turborepo,
 
 | Module | Owns (tables) | Public contract (`Modules/<M>/Contracts/`) |
 |---|---|---|
-| `Identity` | `Users` | `ICurrentUser` (Id, required on authorized endpoints), `IUserDirectory` (display names by id) |
+| `Identity` | `Users`, `AccountEvents` (sign-in and security history, admin log), backoffice endpoints (`/api/admin`) | `ICurrentUser` (Id, required on authorized endpoints), `IUserDirectory` (display names by id) |
 | `DesignSystems` | `DesignSystems`, `DesignSystemMembers`, `AuditLogs` | `IDesignSystemAccess`, `IDraftActivity`, `ISnapshotContributor` |
 | `Tokens` | `TokenSets` | implements `ISnapshotContributor` ("tokens") |
 | `Components` | `Components`, `ComponentStyles` | implements `ISnapshotContributor` ("components", "styles") |

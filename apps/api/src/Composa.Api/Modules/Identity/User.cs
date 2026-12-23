@@ -14,6 +14,11 @@ public class User
     public string? GoogleId { get; set; }
     /// <summary>The address was proven, by Google saying the account it signed in with has this verified email. A changed email starts unverified.</summary>
     public bool EmailVerified { get; set; }
+    /// <summary>Granted in the backoffice. Addresses in <c>Admin:Emails</c> are admins too, whatever this says.</summary>
+    public bool IsAdmin { get; set; }
+    /// <summary>Set by an admin: no sign-in of any kind works (password, Google, passkey, API key) until reactivated.</summary>
+    public DateTime? SuspendedAt { get; set; }
+    public string? SuspendedReason { get; set; }
     public int FailedLoginCount { get; set; }
     public DateTime? LockoutEnd { get; set; }
     /// <summary>Lockouts in a row since the last successful sign-in; each doubles the next one.</summary>
@@ -53,6 +58,38 @@ public class UserSessionConfiguration : IEntityTypeConfiguration<UserSession>
     }
 }
 
+/// <summary>
+/// Something that happened to an account: a sign-in, a password change, an admin action. A user's own events are kept 90 days;
+/// admin actions (<see cref="ActorId"/> set) are kept for good. No foreign key, so admin actions outlive a deleted account.
+/// </summary>
+public class AccountEvent
+{
+    public Guid Id { get; set; }
+    public Guid UserId { get; set; }
+    public DateTime At { get; set; }
+    public string Type { get; set; } = "";
+    public string Detail { get; set; } = "";
+    /// <summary>The client network (IPv4 address or IPv6 /64), when the user acted themselves.</summary>
+    public string? Network { get; set; }
+    /// <summary>The admin who did it, for admin actions.</summary>
+    public Guid? ActorId { get; set; }
+}
+
+public class AccountEventConfiguration : IEntityTypeConfiguration<AccountEvent>
+{
+    public void Configure(EntityTypeBuilder<AccountEvent> b)
+    {
+        b.ToTable("AccountEvents");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Type).HasMaxLength(40).IsRequired();
+        b.Property(x => x.Detail).HasMaxLength(500).IsRequired();
+        b.Property(x => x.Network).HasMaxLength(64);
+        b.HasIndex(x => new { x.UserId, x.At });
+        b.HasIndex(x => new { x.ActorId, x.At });
+        b.HasIndex(x => x.At);
+    }
+}
+
 /// <summary>Profile picture bytes, kept out of Users so user lookups never load them.</summary>
 public class UserAvatar
 {
@@ -86,5 +123,6 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         b.Property(x => x.TotpSecret).HasMaxLength(500);
         b.Property(x => x.GoogleId).HasMaxLength(255);
         b.HasIndex(x => x.GoogleId).IsUnique(); // MySQL allows many NULLs in a unique index
+        b.Property(x => x.SuspendedReason).HasMaxLength(500);
     }
 }

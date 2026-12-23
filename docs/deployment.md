@@ -90,6 +90,20 @@ In Cloudflare → your domain → SSL/TLS → Edge Certificates, turn on **Alway
 
 The database, uploads and keys live in `/var/lib/composa`, outside the app folder, so redeploys keep them. The keys (`/var/lib/composa/keys`) are not in the dumps: copy them somewhere private after the first start, and again every few months (ASP.NET adds a new key about every 90 days).
 
+## Backoffice (admins)
+
+Admins see every account at **/admin** and can suspend or reactivate it, sign it out everywhere, revoke its API keys, reset its two-factor and passkeys, hand over its design systems, and delete it. Every action asks for a reason and is kept in the admin log.
+
+1. Give the API the first admin's email (comma-separated for several):
+   - **Homedroid:** environment variable `Admin__Emails`.
+   - **Docker:** `ADMIN_EMAILS` in `.env`, passed to the API as `Admin__Emails`.
+   - **Local:** `Admin__Emails=<email> dotnet run --project apps/api/src/Composa.Api`.
+2. Prove the address: sign up with Google using it, or sign in to the existing account and connect Google in **Account settings**. A listed address counts only once it's verified this way, so someone who registered it first gets nothing. This needs [Google sign-in](#google-sign-in); without it, make the first admin in the database (`UPDATE Users SET IsAdmin = 1 WHERE Email = '<email>';`).
+3. Turn on two-factor or add a passkey, then sign out and sign in again with it: the backoffice only opens for sessions that signed in with a two-factor code or a passkey.
+4. That admin can make other accounts admins in the backoffice.
+
+Addresses in `Admin__Emails` are always admins, can't be removed in the backoffice, and nobody can register or switch to them with a password. Admins can't act on themselves or on other admins (except granting or removing admin). Account activity (sign-ins, failed sign-ins, security changes) is kept 90 days; admin actions are kept for good.
+
 ## Google sign-in
 
 Optional, on any of the setups above. Until both values are set, the "Continue with Google" button stays hidden.

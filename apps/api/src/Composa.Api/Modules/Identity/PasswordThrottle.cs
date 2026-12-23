@@ -67,6 +67,13 @@ internal static class PasswordThrottle
 
     public static void Clear(Guid userId, HttpContext ctx) => Entries.TryRemove(Key(userId, ctx), out _);
 
+    /// <summary>Forgets every lockout of this account, from every network (an admin's reset).</summary>
+    public static void ClearUser(Guid userId)
+    {
+        var prefix = $"{userId}|";
+        foreach (var k in Entries.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal))) Entries.TryRemove(k, out _);
+    }
+
     private static void Prune(DateTime now)
     {
         var last = Interlocked.Read(ref lastPruneTicks);
