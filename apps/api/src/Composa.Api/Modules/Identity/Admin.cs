@@ -17,7 +17,9 @@ public sealed record AdminUserDetail(AdminUserRow User, string? SuspendedReason,
     UserDesignSystem[] DesignSystems, AdminSession[] Sessions, AdminApiKey[] ApiKeys);
 /// <summary>One line of a user's history: an account event (Kind "account") or a design-system change (Kind "design-system").</summary>
 public sealed record AdminActivity(DateTime At, string Kind, string Type, string Detail, string? Network, string? ActorName, Guid? DesignSystemId, string? DesignSystemName);
+public sealed record AdminActivityPage(AdminActivity[] Items, int Total, int Page, int PageSize);
 public sealed record AdminLogEntry(DateTime At, Guid ActorId, string ActorName, Guid UserId, string? UserName, string Type, string Detail);
+public sealed record AdminLogPage(AdminLogEntry[] Items, int Total, int Page, int PageSize);
 public sealed record AdminActionRequest(string Reason);
 public sealed record AdminRoleRequest(bool IsAdmin, string Reason);
 public sealed record AdminHandOverRequest(Guid FromUserId, Guid ToUserId, string Reason);
@@ -29,7 +31,15 @@ public sealed record AdminHandOverRequest(Guid FromUserId, Guid ToUserId, string
 /// </summary>
 public static partial class IdentityModule
 {
-    private const int AdminPageSize = 50, ActivityPage = 50;
+    /// <summary>How deep paging goes (page x size): the activity merge reads this many rows from each source at most.</summary>
+    private const int MaxDepth = 10_000;
+
+    /// <summary>Page size (1-100, default 20) and page number (1 up to <see cref="MaxDepth"/> rows deep).</summary>
+    private static (int Page, int Size) Paging(int? page, int? pageSize)
+    {
+        var size = Math.Clamp(pageSize ?? 20, 1, 100);
+        return (Math.Clamp(page ?? 1, 1, MaxDepth / size), size);
+    }
 
     private static void MapAdminEndpoints(this RouteGroupBuilder api)
     {
@@ -75,7 +85,7 @@ public static partial class IdentityModule
             u.IsAdmin || (u.EmailVerified && env.Contains(u.Email)), u.EmailVerified && env.Contains(u.Email), u.SuspendedAt, u.TwoFactorEnabled, u.PasswordHash != "", u.GoogleId != null, u.EmailVerified, 0));
     }
 
-    private static async Task<Ok<AdminUserPage>> ListUsers(string? query, string? status, int? page, AppDbContext db, IUserMemberships memberships)
+    private static async Task<Ok<AdminUserPage>> ListUsers(string? query, string? status, int? page, int? pageSize, AppDbContext db, IUserMemberships memberships)
     {
         var users = db.Set<User>().AsNoTracking();
         var q = (query ?? "").Trim().ToLowerInvariant();
@@ -92,11 +102,11 @@ public static partial class IdentityModule
             "admins" => users.Where(u => u.IsAdmin || (u.EmailVerified && env.Contains(u.Email))),
             _ => users,
         };
-        var p = Math.Clamp(page ?? 1, 1, 100_000);
+        var (p, size) = Paging(page, pageSize);
         var total = await users.CountAsync();
-        var rows = await Rows(db, users.OrderByDescending(u => u.CreatedAt).Skip((p - 1) * AdminPageSize).Take(AdminPageSize)).ToArrayAsync();
+        var rows = await Rows(db, users.OrderByDescending(u => u.CreatedAt).ThenBy(u => u.Id).Skip((p - 1) * size).Take(size)).ToArrayAsync();
         var owned = await memberships.CountOwnedByAsync(rows.Select(r => r.Id).ToArray());
-        return TypedResults.Ok(new AdminUserPage([.. rows.Select(r => r with { OwnedDesignSystems = owned.GetValueOrDefault(r.Id) })], total, p, AdminPageSize));
+        return TypedResults.Ok(new AdminUserPage([.. rows.Select(r => r with { OwnedDesignSystems = owned.GetValueOrDefault(r.Id) })], total, p, size));
     }
 
     private static async Task<Results<Ok<AdminUserDetail>, ProblemHttpResult>> GetUser(Guid userId, AppDbContext db, IUserMemberships memberships)
@@ -114,27 +124,35 @@ public static partial class IdentityModule
             u.LockoutEnd > DateTime.UtcNow ? u.LockoutEnd : null, designSystems, sessions, keys));
     }
 
-    /// <summary>Account events and design-system changes, merged newest first; page back with <paramref name="before"/>.</summary>
-    /// <remarks>shortcut: items sharing the exact boundary timestamp (microseconds) can be skipped between pages; page by (At, Id) if that ever matters.</remarks>
-    private static async Task<Ok<AdminActivity[]>> UserActivity(Guid userId, DateTime? before, AppDbContext db, IUserMemberships memberships, IUserDirectory directory)
+    /// <summary>Account events and design-system changes, merged newest first, one page at a time.</summary>
+    /// <remarks>Two tables, so a page is cut from the newest (page x size) rows of each, merged.</remarks>
+    private static async Task<Ok<AdminActivityPage>> UserActivity(Guid userId, int? page, int? pageSize, AppDbContext db, IUserMemberships memberships, IUserDirectory directory)
     {
-        var events = await db.Set<AccountEvent>().AsNoTracking().Where(e => e.UserId == userId && (before == null || e.At < before))
-            .OrderByDescending(e => e.At).Take(ActivityPage).ToListAsync();
-        var actors = await directory.GetUsersAsync(events.Where(e => e.ActorId != null).Select(e => e.ActorId!.Value));
-        var edits = await memberships.ActivityAsync(userId, before, ActivityPage);
-        return TypedResults.Ok(events
-            .Select(e => new AdminActivity(e.At, "account", e.Type, e.Detail, e.Network, e.ActorId is { } a ? actors.GetValueOrDefault(a)?.DisplayName ?? "A former admin" : null, null, null))
-            .Concat(edits.Select(x => new AdminActivity(x.At, "design-system", x.Action, x.Summary, null, null, x.DesignSystemId, x.DesignSystemName)))
-            .OrderByDescending(x => x.At).Take(ActivityPage).ToArray());
+        var (p, size) = Paging(page, pageSize);
+        var depth = p * size;
+        var mine = db.Set<AccountEvent>().AsNoTracking().Where(e => e.UserId == userId);
+        var total = await mine.CountAsync() + await memberships.CountActivityAsync(userId);
+        var events = await mine.OrderByDescending(e => e.At).ThenBy(e => e.Id).Take(depth).ToListAsync();
+        var edits = await memberships.ActivityAsync(userId, depth);
+        var items = events
+            .Select(e => (e.At, Event: e, Edit: (UserDesignSystemActivity?)null))
+            .Concat(edits.Select(x => (x.At, Event: (AccountEvent?)null, Edit: (UserDesignSystemActivity?)x)))
+            .OrderByDescending(x => x.At).Skip(depth - size).Take(size).ToList();
+        var actors = await directory.GetUsersAsync(items.Where(x => x.Event?.ActorId != null).Select(x => x.Event!.ActorId!.Value));
+        return TypedResults.Ok(new AdminActivityPage([.. items.Select(x => x.Event is { } e
+            ? new AdminActivity(e.At, "account", e.Type, e.Detail, e.Network, e.ActorId is { } a ? actors.GetValueOrDefault(a)?.DisplayName ?? "A former admin" : null, null, null)
+            : new AdminActivity(x.At, "design-system", x.Edit!.Action, x.Edit.Summary, null, null, x.Edit.DesignSystemId, x.Edit.DesignSystemName))], total, p, size));
     }
 
-    private static async Task<Ok<AdminLogEntry[]>> AdminLog(DateTime? before, AppDbContext db, IUserDirectory directory)
+    private static async Task<Ok<AdminLogPage>> AdminLog(int? page, int? pageSize, AppDbContext db, IUserDirectory directory)
     {
-        var rows = await db.Set<AccountEvent>().AsNoTracking().Where(e => e.ActorId != null && (before == null || e.At < before))
-            .OrderByDescending(e => e.At).Take(ActivityPage).ToListAsync();
+        var (p, size) = Paging(page, pageSize);
+        var actions = db.Set<AccountEvent>().AsNoTracking().Where(e => e.ActorId != null);
+        var total = await actions.CountAsync();
+        var rows = await actions.OrderByDescending(e => e.At).ThenBy(e => e.Id).Skip((p - 1) * size).Take(size).ToListAsync();
         var people = await directory.GetUsersAsync(rows.SelectMany(e => new[] { e.UserId, e.ActorId!.Value }));
-        return TypedResults.Ok(rows.Select(e => new AdminLogEntry(e.At, e.ActorId!.Value, people.GetValueOrDefault(e.ActorId.Value)?.DisplayName ?? "A former admin",
-            e.UserId, people.GetValueOrDefault(e.UserId)?.DisplayName, e.Type, e.Detail)).ToArray());
+        return TypedResults.Ok(new AdminLogPage([.. rows.Select(e => new AdminLogEntry(e.At, e.ActorId!.Value, people.GetValueOrDefault(e.ActorId.Value)?.DisplayName ?? "A former admin",
+            e.UserId, people.GetValueOrDefault(e.UserId)?.DisplayName, e.Type, e.Detail))], total, p, size));
     }
 
     // ---- actions ----
