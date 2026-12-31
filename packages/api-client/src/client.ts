@@ -27,6 +27,9 @@ async function request<R>(method: string, path: string, body?: unknown, form?: F
 const get = <R>(p: string) => request<R>("GET", p);
 const send = <R>(m: string, p: string, b?: unknown) => request<R>(m, p, b);
 const ds = (id: string) => `/design-systems/${id}`;
+/** Query string from the set values (empty strings and null/undefined left out). */
+const qs = (q: Record<string, string | number | undefined>) =>
+  new URLSearchParams(Object.entries(q).filter(([, v]) => v != null && v !== "").map(([k, v]) => [k, String(v)]));
 
 export const api = {
   auth: {
@@ -68,11 +71,11 @@ export const api = {
   },
   /** The backoffice: admins only (with two-factor or a passkey). Every action needs a reason, kept in the admin log. */
   admin: {
-    users: (q: { query?: string; status?: "all" | "active" | "suspended" | "admins"; page?: number }) =>
-      get<T.AdminUserPage>(`/admin/users?${new URLSearchParams(Object.entries(q).filter(([, v]) => v != null && v !== "").map(([k, v]) => [k, String(v)]))}`),
+    /** Lists come in numbered pages: `page` from 1, `pageSize` 1-100 (default 20). */
+    users: (q: { query?: string; status?: "all" | "active" | "suspended" | "admins"; page?: number; pageSize?: number }) => get<T.AdminUserPage>(`/admin/users?${qs(q)}`),
     user: (id: string) => get<T.AdminUserDetail>(`/admin/users/${id}`),
-    activity: (id: string, before?: string) => get<T.AdminActivity[]>(`/admin/users/${id}/activity${before ? `?before=${encodeURIComponent(before)}` : ""}`),
-    log: (before?: string) => get<T.AdminLogEntry[]>(`/admin/log${before ? `?before=${encodeURIComponent(before)}` : ""}`),
+    activity: (id: string, q: { page?: number; pageSize?: number }) => get<T.AdminActivityPage>(`/admin/users/${id}/activity?${qs(q)}`),
+    log: (q: { page?: number; pageSize?: number }) => get<T.AdminLogPage>(`/admin/log?${qs(q)}`),
     act: (id: string, action: "suspend" | "reactivate" | "sign-out" | "revoke-keys" | "reset-security" | "delete", reason: string) =>
       send<void>("POST", `/admin/users/${id}/${action}`, { reason }),
     setAdmin: (id: string, isAdmin: boolean, reason: string) => send<void>("PUT", `/admin/users/${id}/admin`, { isAdmin, reason }),

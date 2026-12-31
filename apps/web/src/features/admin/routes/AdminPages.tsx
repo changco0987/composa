@@ -7,6 +7,7 @@ import { Avatar } from "../../../shared/Avatar.tsx";
 import { toast } from "../../../shared/toast.tsx";
 import { Badge, Button, Card, ErrorBox, Field, Input, Loading, Modal, PageTitle, Select, Textarea } from "../../../shared/ui.tsx";
 import { useAdminAction, useAdminActivity, useAdminLog, useAdminUser, useAdminUsers } from "../api/queries.ts";
+import { Pager } from "../components/Pager.tsx";
 
 const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "—");
 
@@ -58,9 +59,9 @@ export function AdminUsersPage() {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<"all" | "active" | "suspended" | "admins">("all");
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   useEffect(() => { const t = setTimeout(() => { setQuery(text.trim()); setPage(1); }, 300); return () => clearTimeout(t); }, [text]);
-  const users = useAdminUsers({ query, status, page });
-  const pages = users.data ? Math.max(1, Math.ceil(users.data.total / users.data.pageSize)) : 1;
+  const users = useAdminUsers({ query, status, page, pageSize });
   return (
     <Gate>
       <PageTitle>Backoffice</PageTitle>
@@ -101,13 +102,7 @@ export function AdminUsersPage() {
           </table>
         </Card>
       )}
-      {users.data && pages > 1 && (
-        <div className="mt-3 flex items-center justify-end gap-2 text-sm">
-          <Button disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button>
-          <span>Page {page} of {pages}</span>
-          <Button disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</Button>
-        </div>
-      )}
+      {users.data && <Pager label="Users" page={page} pageSize={pageSize} shown={users.data} onPage={setPage} onPageSize={setPageSize} />}
     </Gate>
   );
 }
@@ -153,7 +148,7 @@ function HandOverDialog({ ds, fromUserId, onClose }: { ds: { id: string; name: s
   const [to, setTo] = useState<AdminUserRow | null>(null);
   const [reason, setReason] = useState("");
   useEffect(() => { const t = setTimeout(() => setQuery(text.trim()), 300); return () => clearTimeout(t); }, [text]);
-  const found = useAdminUsers({ query, status: "active", page: 1 }, query.length >= 2);
+  const found = useAdminUsers({ query, status: "active", page: 1, pageSize: 20 }, query.length >= 2);
   const run = useAdminAction((r: string) => api.admin.handOver(ds.id, { fromUserId, toUserId: to!.id, reason: r }));
   const options = query.length >= 2 ? (found.data?.items ?? []).filter((u) => u.id !== fromUserId).slice(0, 8) : [];
   return (
@@ -204,7 +199,9 @@ export function AdminUserPage() {
   const id = useParams().userId!;
   const me = useMe();
   const user = useAdminUser(id);
-  const activity = useAdminActivity(id);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const activity = useAdminActivity(id, { page, pageSize });
   const [action, setAction] = useState<Action | null>(null);
   const [handOver, setHandOver] = useState<{ id: string; name: string } | null>(null);
   if (user.error) return <Gate><PageTitle back={{ to: "/admin", label: "Users" }}>User</PageTitle><ErrorBox error={user.error instanceof ApiError && user.error.status === 404 ? new Error("This account doesn't exist (any more).") : user.error} /></Gate>;
@@ -279,8 +276,12 @@ export function AdminUserPage() {
 
       <Card>
         <h2 className="mb-3 text-lg font-semibold">Activity</h2>
-        {activity.error ? <ErrorBox error={activity.error} /> : !activity.data ? <Loading /> : <ActivityList items={activity.data.pages.flat()} />}
-        {activity.hasNextPage && <Button className="mt-3" disabled={activity.isFetchingNextPage} onClick={() => activity.fetchNextPage()}>Show older</Button>}
+        {activity.error ? <ErrorBox error={activity.error} /> : !activity.data ? <Loading /> : (
+          <>
+            <ActivityList items={activity.data.items} />
+            <Pager label="Activity" page={page} pageSize={pageSize} shown={activity.data} onPage={setPage} onPageSize={setPageSize} />
+          </>
+        )}
       </Card>
 
       {action && <ActionDialog userId={u.id} action={action} onClose={() => setAction(null)} />}
@@ -290,8 +291,10 @@ export function AdminUserPage() {
 }
 
 export function AdminLogPage() {
-  const log = useAdminLog();
-  const items = log.data?.pages.flat() ?? [];
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const log = useAdminLog({ page, pageSize });
+  const items = log.data?.items ?? [];
   return (
     <Gate>
       <PageTitle>Backoffice</PageTitle>
@@ -310,7 +313,7 @@ export function AdminLogPage() {
             ))}
           </ol>
         )}
-        {log.hasNextPage && <Button className="mt-3" disabled={log.isFetchingNextPage} onClick={() => log.fetchNextPage()}>Show older</Button>}
+        {log.data && log.data.total > 0 && <Pager label="Admin log" page={page} pageSize={pageSize} shown={log.data} onPage={setPage} onPageSize={setPageSize} />}
       </Card>
     </Gate>
   );

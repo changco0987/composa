@@ -83,10 +83,15 @@ internal sealed class UserMemberships(AppDbContext db, IUserDirectory users, IDr
         return [.. owned.Concat(member.Select(m => new UserDesignSystem(m.Id, m.Name, m.Role == MemberRole.Editor ? "editor" : "viewer", m.ArchivedAt))).OrderBy(d => d.Name)];
     }
 
-    public async Task<UserDesignSystemActivity[]> ActivityAsync(Guid userId, DateTime? before, int take, CancellationToken ct = default) =>
-        await db.Set<AuditLog>().AsNoTracking().Where(a => a.UserId == userId && (before == null || a.At < before)).OrderByDescending(a => a.At).Take(take)
+    private IQueryable<AuditLog> ActivityOf(Guid userId) =>
+        db.Set<AuditLog>().AsNoTracking().Where(a => a.UserId == userId && db.Set<DesignSystem>().Any(d => d.Id == a.DesignSystemId));
+
+    public async Task<UserDesignSystemActivity[]> ActivityAsync(Guid userId, int take, CancellationToken ct = default) =>
+        await ActivityOf(userId).OrderByDescending(a => a.At).ThenBy(a => a.Id).Take(take)
             .Join(db.Set<DesignSystem>(), a => a.DesignSystemId, d => d.Id, (a, d) => new UserDesignSystemActivity(a.At, d.Id, d.Name, a.Action, a.Summary))
             .ToArrayAsync(ct);
+
+    public Task<int> CountActivityAsync(Guid userId, CancellationToken ct = default) => ActivityOf(userId).CountAsync(ct);
 
     public async Task<string?> HandOverAsync(Guid designSystemId, Guid fromUserId, Guid toUserId, CancellationToken ct = default)
     {
