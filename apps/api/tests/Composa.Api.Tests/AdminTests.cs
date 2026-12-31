@@ -125,7 +125,7 @@ public class AdminTests(ApiFixture api)
         var ds = await u.CreateDesignSystemAsync("Tracked");
         Assert.Equal(HttpStatusCode.NoContent, await admin.StatusAsync(HttpMethod.Post, $"/api/admin/users/{u.Id}/sign-out", Why));
 
-        var items = await WaitForAsync(async () => (await admin.Http.GetFromJsonAsync<JsonArray>($"/api/admin/users/{u.Id}/activity"))!,
+        var items = await WaitForAsync(async () => (await admin.GetJsonAsync($"/api/admin/users/{u.Id}/activity"))["items"]!.AsArray(),
             xs => xs.Any(i => (string)i!["type"]! == "sign-in.failed") && xs.Any(i => (string)i!["type"]! == "sign-in" && (string)i["detail"]! == "password"));
         Assert.Contains(items, i => (string)i!["type"]! == "sign-in.failed");
         Assert.Contains(items, i => (string)i!["type"]! == "sign-in" && (string)i["detail"]! == "password");
@@ -133,9 +133,45 @@ public class AdminTests(ApiFixture api)
         Assert.Contains(items, i => (string)i!["type"]! == "admin.sign-out" && i["actorName"] != null);
         Assert.Equal(HttpStatusCode.Unauthorized, (await u.Http.GetAsync("/api/auth/me")).StatusCode); // signed out everywhere
 
-        var log = (await admin.Http.GetFromJsonAsync<JsonArray>("/api/admin/log"))!;
+        var log = (await admin.GetJsonAsync("/api/admin/log?pageSize=100"))["items"]!.AsArray();
         Assert.Contains(log, e => (string)e!["userId"]! == u.Id.ToString() && (string)e["detail"]! == "Support ticket 42");
         _ = ds;
+    }
+
+    [Fact]
+    public async Task Lists_come_in_numbered_pages_with_totals()
+    {
+        var admin = await AdminAsync();
+        var u = await api.NewUserAsync();
+        var ds = await u.CreateDesignSystemAsync("Paged");
+        for (var i = 0; i < 3; i++) Assert.Equal(HttpStatusCode.NoContent, await admin.StatusAsync(HttpMethod.Post, $"/api/admin/users/{u.Id}/sign-out", new { reason = $"Paging {i}" }));
+        _ = ds;
+
+        // Account events (registered + 3 admin sign-outs) and the design-system edit, merged across pages without gaps or repeats.
+        var first = await WaitForAsync(async () => new JsonArray((await admin.GetJsonAsync($"/api/admin/users/{u.Id}/activity?page=1&pageSize=2")).DeepClone()),
+            xs => (int)xs[0]!["total"]! >= 5);
+        var total = (int)first[0]!["total"]!;
+        var seen = new List<string>();
+        for (var pg = 1; pg <= (total + 1) / 2; pg++)
+        {
+            var page = await admin.GetJsonAsync($"/api/admin/users/{u.Id}/activity?page={pg}&pageSize=2");
+            Assert.Equal(pg, (int)page["page"]!);
+            Assert.Equal(2, (int)page["pageSize"]!);
+            seen.AddRange(page["items"]!.AsArray().Select(i => $"{i!["at"]}|{i["type"]}|{i["detail"]}"));
+        }
+        Assert.Equal(total, seen.Count);
+        Assert.Equal(total, seen.Distinct().Count());
+        Assert.Contains(seen, s => s.Contains("Paging 0"));
+        Assert.Contains(seen, s => s.Contains("Created"));
+
+        var log = await admin.GetJsonAsync("/api/admin/log?page=2&pageSize=1");
+        Assert.Equal(2, (int)log["page"]!);
+        Assert.Single(log["items"]!.AsArray());
+        Assert.True((int)log["total"]! >= 3);
+
+        var users = await admin.GetJsonAsync("/api/admin/users?pageSize=1&page=999999999");
+        Assert.Equal(10_000, (int)users["page"]!); // far past the end: clamped to the deepest page, no error
+        Assert.Equal(1, (int)users["pageSize"]!);
     }
 
     [Fact]
@@ -171,7 +207,7 @@ public class AdminTests(ApiFixture api)
         Assert.Equal(HttpStatusCode.NoContent, await admin.StatusAsync(HttpMethod.Post, $"/api/admin/users/{u.Id}/delete", Why));
         Assert.Equal(HttpStatusCode.NotFound, await admin.StatusAsync(HttpMethod.Get, $"/api/admin/users/{u.Id}"));
         Assert.Equal(HttpStatusCode.Unauthorized, await LoginAsync(u.Email));
-        var log = (await admin.Http.GetFromJsonAsync<JsonArray>("/api/admin/log"))!;
+        var log = (await admin.GetJsonAsync("/api/admin/log?pageSize=100"))["items"]!.AsArray();
         Assert.Contains(log, e => (string)e!["type"]! == "admin.delete" && ((string)e["detail"]!).Contains(u.Email)); // kept after the account is gone
     }
 

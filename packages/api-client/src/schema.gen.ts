@@ -80,7 +80,8 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    before?: string;
+                    page?: number;
+                    pageSize?: number;
                 };
                 header?: never;
                 path?: never;
@@ -94,7 +95,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["AdminLogEntry"][];
+                        "application/json": components["schemas"]["AdminLogPage"];
                     };
                 };
                 /** @description Forbidden */
@@ -129,6 +130,7 @@ export interface paths {
                     query?: string;
                     status?: string;
                     page?: number;
+                    pageSize?: number;
                 };
                 header?: never;
                 path?: never;
@@ -229,7 +231,8 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    before?: string;
+                    page?: number;
+                    pageSize?: number;
                 };
                 header?: never;
                 path: {
@@ -245,7 +248,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["AdminActivity"][];
+                        "application/json": components["schemas"]["AdminActivityPage"];
                     };
                 };
                 /** @description Forbidden */
@@ -5050,6 +5053,15 @@ export interface components {
             designSystemId: null | string;
             designSystemName: null | string;
         };
+        AdminActivityPage: {
+            items: components["schemas"]["AdminActivity"][];
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+        };
         AdminApiKey: {
             /** Format: uuid */
             id: string;
@@ -5081,6 +5093,15 @@ export interface components {
             userName: null | string;
             type: string;
             detail: string;
+        };
+        AdminLogPage: {
+            items: components["schemas"]["AdminLogEntry"][];
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
         };
         AdminRoleRequest: {
             isAdmin: boolean;
