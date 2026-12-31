@@ -57,7 +57,10 @@ public interface IUserMemberships
     /// <summary>Every design system the user owns or is a member of; Role is owner, editor or viewer.</summary>
     Task<UserDesignSystem[]> ListAsync(Guid userId, CancellationToken ct = default);
     /// <summary>What the user changed in design systems, newest first, older than <paramref name="before"/> if given.</summary>
-    Task<UserDesignSystemActivity[]> ActivityAsync(Guid userId, DateTime? before, int take, CancellationToken ct = default);
+    /// <summary>The newest <paramref name="take"/> design-system changes by this user, newest first.</summary>
+    Task<UserDesignSystemActivity[]> ActivityAsync(Guid userId, int take, CancellationToken ct = default);
+    /// <summary>How many changes <see cref="ActivityAsync"/> can list for this user.</summary>
+    Task<int> CountActivityAsync(Guid userId, CancellationToken ct = default);
     /// <summary>Admin handover of a design system from one user to another (who must exist). Null when done, else why not.</summary>
     Task<string?> HandOverAsync(Guid designSystemId, Guid fromUserId, Guid toUserId, CancellationToken ct = default);
     /// <summary>Removes the user from every design system they are a member of (not saved changes: runs immediately).</summary>
