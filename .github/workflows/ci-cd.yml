@@ -63,6 +63,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: API client types match the OpenAPI document
         run: pnpm --filter @composa/api-client gen && git diff --exit-code packages/api-client/src/schema.gen.ts || { echo "::error::Run pnpm --filter @composa/api-client gen and commit"; exit 1; }
+      - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm --filter web build
