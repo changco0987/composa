@@ -43,7 +43,7 @@ it("keeps the message up while retrying", async () => {
   let fail!: () => void;
   vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((_, reject) => { fail = () => reject(new TypeError("Failed to fetch")); })));
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-  expect(await screen.findByRole("button", { name: "Trying again…" })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "Trying again" })).toBeInTheDocument();
   expect(screen.getByRole("alert")).toHaveTextContent("Can't reach Composa");
   fail();
   expect(await screen.findByRole("button", { name: "Try again" })).toBeInTheDocument();
