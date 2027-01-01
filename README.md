@@ -224,7 +224,7 @@ feature/* ──PR──▶ development ──PR──▶ sandbox ──PR──
 | `sandbox` | Pre-release testing and demos; CI publishes `sandbox` images | `development` only |
 | `main` | Released code; CI publishes `latest` images | `sandbox` only |
 
-Nobody pushes to `development`, `sandbox` or `main` directly. The **PR flow** check ([`.github/workflows/pr-flow.yml`](.github/workflows/pr-flow.yml)) fails any pull request that skips a stage, and branch rules on all three branches require a pull request, the **PR flow** and **CI/CD** checks, and the maintainer's approval ([`CODEOWNERS`](.github/CODEOWNERS)).
+Nobody pushes to `development`, `sandbox` or `main` directly. The **PR flow** check ([`.github/workflows/pr-flow.yml`](.github/workflows/pr-flow.yml)) fails any pull request that skips a stage, and branch rules on all three branches require a pull request and the **PR flow** and **CI/CD** checks, for everyone. Collaborators' pull requests also need the maintainer's approval ([`CODEOWNERS`](.github/CODEOWNERS)). The maintainer may merge their own pull requests without a review (for example rule, CI/CD or housekeeping changes), but never with failing checks.
 
 ## Contributing and security
 
