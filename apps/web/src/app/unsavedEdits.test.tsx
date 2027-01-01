@@ -108,12 +108,12 @@ it.each(editors)("$path: opening search while the server is failing keeps unsave
   expect(screen.getByLabelText(e.label)).toHaveValue("#abcdef");
 });
 
-it("a teammate deleting the component being edited keeps the unsaved edits", async () => {
-  const { client, field } = await startEditing(editors[2]);
+it.each(editors.slice(2))("$path: a teammate deleting it keeps the unsaved edits", async (e) => {
+  const { client, field } = await startEditing(e);
   fireEvent.change(field, { target: { value: "#abcdef" } });
-  client.setQueryData(["ds", "abc", "draft", "components"], []);
+  client.setQueryData(["ds", "abc", "draft", e.path.split("/")[0]], []);
   await new Promise((r) => setTimeout(r));
-  expect(screen.getByLabelText("Subtitle")).toHaveValue("#abcdef");
+  expect(screen.getByLabelText(e.label)).toHaveValue("#abcdef");
 });
 
 it.each(editors.slice(2))("$path: editing again right after a save starts from the saved version", async (e) => {
