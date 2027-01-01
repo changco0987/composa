@@ -16,7 +16,8 @@ public sealed record SetMemberRequest(MemberRole Role);
 public sealed record TransferOwnershipRequest(Guid UserId);
 public sealed record SaveOrderRequest(Guid[]? Ids);
 public sealed record SetArchivedRequest(bool Archived);
-public sealed record MemberDto(Guid UserId, string Email, string DisplayName, MemberRole Role, long? AvatarVersion);
+/// <summary>Email is null for readers of an open design system: they see who is in, not how to reach them.</summary>
+public sealed record MemberDto(Guid UserId, string? Email, string DisplayName, MemberRole Role, long? AvatarVersion);
 public sealed record PresenceRequest(string? Section);
 public sealed record PresenceDto(Guid UserId, string DisplayName, long? AvatarVersion, string? Section);
 public sealed record ActivityDto(DateTime At, string UserName, string Action, string Summary);
@@ -46,7 +47,7 @@ public static class DesignSystemsModule
         g.MapPut(one + "/visibility", SetVisibility).RequireAccess(AccessLevel.Owner).AllowWhenArchived(); // archiving freezes content, not who can see it
         g.MapDelete(one, Delete).RequireAccess(AccessLevel.Owner).AllowWhenArchived();
         g.MapPut(one + "/archived", SetArchived).RequireAccess(AccessLevel.Owner).AllowWhenArchived();
-        g.MapGet(one + "/members", Members).RequireAccess(AccessLevel.Viewer); // every member sees who else is in; readers of an open system don't
+        g.MapGet(one + "/members", Members).RequireAccess(AccessLevel.Reader); // like a public repo's contributors, anyone who can read it sees who is in
         g.MapPut(one + "/members/{userId:guid}", SetMember).RequireAccess(AccessLevel.Owner).AllowWhenArchived().ProducesProblem(400);
         g.MapDelete(one + "/members/{userId:guid}", RemoveMember).RequireAccess(AccessLevel.Owner).AllowWhenArchived();
         g.MapPut(one + "/owner", TransferOwnership).RequireAccess(AccessLevel.Owner).AllowWhenArchived().ProducesProblem(400).ProducesProblem(403).ProducesProblem(404);
@@ -183,12 +184,13 @@ public static class DesignSystemsModule
         return TypedResults.NoContent();
     }
 
-    private static async Task<Ok<MemberDto[]>> Members(Guid id, AppDbContext db, IUserDirectory users)
+    private static async Task<Ok<MemberDto[]>> Members(Guid id, HttpContext http, AppDbContext db, IUserDirectory users)
     {
+        var showEmail = http.AccessLevelOf() >= AccessLevel.Viewer;
         var members = await db.Set<DesignSystemMember>().AsNoTracking().Where(m => m.DesignSystemId == id).ToListAsync();
         var info = await users.GetUsersAsync(members.Select(m => m.UserId));
         return TypedResults.Ok(members.Where(m => info.ContainsKey(m.UserId))
-            .Select(m => new MemberDto(m.UserId, info[m.UserId].Email, info[m.UserId].DisplayName, m.Role, info[m.UserId].AvatarVersion)).OrderBy(m => m.DisplayName).ToArray());
+            .Select(m => new MemberDto(m.UserId, showEmail ? info[m.UserId].Email : null, info[m.UserId].DisplayName, m.Role, info[m.UserId].AvatarVersion)).OrderBy(m => m.DisplayName).ToArray());
     }
 
     private static async Task<Results<Ok<MemberDto>, ProblemHttpResult>> SetMember(Guid id, Guid userId, SetMemberRequest req, AppDbContext db, IUserDirectory users)
