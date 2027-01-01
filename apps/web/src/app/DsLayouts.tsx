@@ -8,7 +8,7 @@ import { CopyDialog, PresenceStack, StatusBadges } from "../features/design-syst
 import { PublishDialog } from "../features/releases/index.ts";
 import { useDesignSystem, useDraftTokens } from "../shared/api/hooks.ts";
 import { downloadText } from "../shared/download.ts";
-import { Button, ErrorBox, Loading } from "../shared/ui.tsx";
+import { Button, ErrorBox, Loading, buttonClass } from "../shared/ui.tsx";
 
 const canEdit = (ds: DesignSystemSummary) => ds.myRole === "owner" || ds.myRole === "editor";
 const navCls = ({ isActive }: { isActive: boolean }) =>
@@ -131,8 +131,8 @@ export function ReleaseLayout() {
     <div>
       <DsHeader id={id} title={ds.name} badges={<><span className="rounded-full bg-green-100 px-2.5 py-1 text-xs font-medium text-green-900">v{n} (read-only)</span>{ds.archivedAt && <span className="rounded-full bg-neutral-200 px-2.5 py-1 text-xs font-medium text-neutral-900">Archived</span>}</>} actions={<>
         <Button onClick={() => setCopying(true)}><Copy size={14} />Make a copy</Button>
-        {canEdit(ds) && <Link to={`/ds/${id}`}><Button>Back to draft</Button></Link>}
-        <a href={api.releases.exportUrl(id, Number(n))} download><Button><Download size={14} />Download zip</Button></a>
+        {canEdit(ds) && <Link to={`/ds/${id}`} className={buttonClass()}>Back to draft</Link>}
+        <a href={api.releases.exportUrl(id, Number(n))} download className={buttonClass()}><Download size={14} />Download zip</a>
       </>} />
       {/* Viewers and readers only ever see releases, so their People tab lives here. */}
       {copying && <CopyDialog id={id} sourceName={ds.name} release={Number(n)} open onOpenChange={setCopying} />}

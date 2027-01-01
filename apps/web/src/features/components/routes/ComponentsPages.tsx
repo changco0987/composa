@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useArchived, useDraftStyles, useDraftTokens } from "../../../shared/api/hooks.ts";
 import type { EditorHints } from "../../../shared/editorHints.ts";
-import { Button, ConfirmDialog, ErrorBox, Loading, HowTo, PageTitle } from "../../../shared/ui.tsx";
+import { Button, ConfirmDialog, ErrorBox, Loading, HowTo, PageTitle, buttonClass } from "../../../shared/ui.tsx";
 import { CodeEditor } from "../../../shared/CodeEditor.tsx";
 import { useEditBase } from "../../../shared/useEditBase.ts";
 import { useUnsavedGuard } from "../../../shared/useUnsavedGuard.ts";
@@ -28,9 +28,9 @@ export function ComponentsPage() {
   return (
     <div>
       <PageTitle actions={<>
-        <Link to={`/ds/${id}/components/styles`}><Button>Shared styles</Button></Link>
+        <Link to={`/ds/${id}/components/styles`} className={buttonClass()}>Shared styles</Link>
         {archived ? <Button variant="primary" disabled><Plus size={14} />New component</Button>
-          : <Link to={`/ds/${id}/components/new`}><Button variant="primary"><Plus size={14} />New component</Button></Link>}
+          : <Link to={`/ds/${id}/components/new`} className={buttonClass("primary")}><Plus size={14} />New component</Link>}
       </>}>Components</PageTitle>
       <HowTo>
         <ul>

@@ -8,7 +8,7 @@ import { Avatar } from "../../../shared/Avatar.tsx";
 import { setReduceMotion, useReduceMotion } from "../../../shared/motion.ts";
 import { setThemePref, useTheme, type ThemePref } from "../../../shared/theme.ts";
 import { toast } from "../../../shared/toast.tsx";
-import { Button, Card, ConfirmDialog, ErrorBox, Field, Input, Loading, PageTitle, PasswordInput } from "../../../shared/ui.tsx";
+import { Button, Card, ConfirmDialog, ErrorBox, Field, Input, Loading, PageTitle, PasswordInput, buttonClass } from "../../../shared/ui.tsx";
 import { Security } from "../components/Security.tsx";
 import { useChangeEmail, useChangePassword, useDeleteAccount, useDeleteAvatar, useGoogleConnect, useGoogleDisconnect, useSignOutOthers, useUpdateProfile, useUploadAvatar } from "../api/queries.ts";
 
@@ -288,7 +288,7 @@ export function AccountSettingsPage() {
           <Sessions />
           <Appearance />
           <Section title="API keys" description="Personal keys for AI assistants and scripts (MCP).">
-            <Link to="/account/api-keys"><Button><KeyRound size={14} />Manage API keys</Button></Link>
+            <Link to="/account/api-keys" className={buttonClass()}><KeyRound size={14} />Manage API keys</Link>
           </Section>
         </div>
       </div>
