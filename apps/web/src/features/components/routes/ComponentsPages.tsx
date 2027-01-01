@@ -97,23 +97,27 @@ export function ComponentPage() {
 export function StylesPage() {
   const id = useParams().id!;
   const q = useDraftStyles(id);
-  const { base, setDirty, release } = useEditBase(q.data);
-  const save = useSaveStyles(id, release);
+  const { base, key, setDirty, release, saved } = useEditBase(q.data);
+  const save = useSaveStyles(id, { saved, release });
   const tokens = useDraftTokens(id).data?.document;
   const archived = useArchived();
   if (q.isLoading) return <Loading />;
   if (!base) return <ErrorBox error={q.error} />;
-  return <StylesEditor key={base.version} css={base.css} tokens={tokens} readOnly={archived} saving={save.isPending} onDirty={setDirty} onSave={(css) => save.mutate({ css, version: base.version })} />;
+  return <StylesEditor key={key} css={base.css} tokens={tokens} readOnly={archived} saving={save.isPending} onDirty={setDirty} onSave={(css) => save.mutate({ css, version: base.version })} />;
 }
 
 function StylesEditor({ css, tokens, onSave, onDirty, saving, readOnly }: { css: string; tokens?: TokenDocument; onSave: (c: string) => void; onDirty: (dirty: boolean) => void; saving: boolean; readOnly: boolean }) {
   const [text, setText] = useState(css);
+  // A save landing moves `css` onto the saved copy without a remount: take the server's copy unless edited since.
+  const [sent, setSent] = useState<string | null>(null);
+  const [lastCss, setLastCss] = useState(css);
+  if (css !== lastCss) { setLastCss(css); if (text === sent) setText(css); }
   const hints = useMemo<EditorHints>(() => ({ variables: tokens ? cssVariables(tokens) : [] }), [tokens]);
   const dirty = text !== css;
   useUnsavedGuard(dirty, { onDirty });
   return (
     <div>
-      <PageTitle actions={<>{dirty && <Badge tone="amber">Unsaved changes</Badge>}<Button variant="primary" disabled={readOnly || !dirty || saving || text.length > 512 * 1024} onClick={() => onSave(text)}>Save</Button></>} back={{ to: "..", label: "Components" }}>Shared styles</PageTitle>
+      <PageTitle actions={<>{dirty && <Badge tone="amber">Unsaved changes</Badge>}<Button variant="primary" disabled={readOnly || !dirty || saving || text.length > 512 * 1024} onClick={() => { setSent(text); onSave(text); }}>Save</Button></>} back={{ to: "..", label: "Components" }}>Shared styles</PageTitle>
       <HowTo>
         <p>This is the CSS behind every component preview. Define a class here once, for example <code>.btn {"{ padding: var(--space-2) var(--space-4); border-radius: var(--radius-md); }"}</code>, then use <code>class="btn"</code> in any component's Preview HTML.</p>
         <p>Type <code>var(--</code> for a list of this design system's tokens; hover over a variable to see its value. Using tokens instead of fixed values means a token change updates every component.</p>

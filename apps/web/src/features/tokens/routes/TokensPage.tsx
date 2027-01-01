@@ -11,8 +11,8 @@ import { TokensEditor } from "../components/TokensEditor.tsx";
 export function TokensPage() {
   const id = useParams().id!;
   const q = useDraftTokens(id);
-  const { base, setDirty, release } = useEditBase(q.data);
-  const save = useSaveTokens(id, release);
+  const { base, key, setDirty, release, saved } = useEditBase(q.data);
+  const save = useSaveTokens(id, { saved, release });
   const [importing, setImporting] = useState(false);
   const archived = useArchived();
   if (q.isLoading) return <Loading />;
@@ -21,7 +21,7 @@ export function TokensPage() {
     <div>
       <PageTitle actions={<Button disabled={archived} onClick={() => setImporting(true)}><FileUp size={14} />Import tokens</Button>}>Tokens</PageTitle>
       <ImportTokensDialog id={id} doc={q.data.document} version={q.data.version} release={release} open={importing} onOpenChange={setImporting} />
-      <TokensEditor key={base.version} doc={base.document} readOnly={archived} saving={save.isPending} onDirty={setDirty}
+      <TokensEditor key={key} doc={base.document} readOnly={archived} saving={save.isPending} onDirty={setDirty}
         onSave={(document) => save.mutate({ document, version: base.version })} />
     </div>
   );
