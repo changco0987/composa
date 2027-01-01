@@ -2,7 +2,8 @@ import type * as T from "./types.ts";
 
 export class ApiError extends Error {
   constructor(public status: number, public problem: T.ProblemDetails | null) {
-    super(problem?.detail || problem?.title || `HTTP ${status}`);
+    // A 401 with no body is the session having ended (a wrong password comes with a problem title).
+    super(problem?.detail || problem?.title || (status === 401 ? "You've been signed out. Sign in again in a new tab, then retry." : `HTTP ${status}`));
   }
   get isConflict() { return this.status === 409; }
 }
