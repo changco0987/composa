@@ -54,7 +54,7 @@ export function DsGate() {
   const id = useParams().id!;
   const q = useDesignSystem(id);
   if (q.isLoading) return <Loading />;
-  if (q.error || !q.data) return <ErrorBox error={q.error ?? new Error("Not found")} />;
+  if (!q.data) return <ErrorBox error={q.error ?? new Error("Not found")} />;
   return <Outlet />;
 }
 

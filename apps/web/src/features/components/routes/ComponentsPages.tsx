@@ -7,6 +7,7 @@ import { useArchived, useDraftStyles, useDraftTokens } from "../../../shared/api
 import type { EditorHints } from "../../../shared/editorHints.ts";
 import { Button, ConfirmDialog, ErrorBox, Loading, HowTo, PageTitle } from "../../../shared/ui.tsx";
 import { CodeEditor } from "../../../shared/CodeEditor.tsx";
+import { useEditBase } from "../../../shared/useEditBase.ts";
 import { useUnsavedGuard } from "../../../shared/useUnsavedGuard.ts";
 import { Badge } from "../../../shared/ui.tsx";
 import { useComponents, useDeleteComponent, useSaveComponent, useSaveStyles } from "../api/queries.ts";
@@ -15,7 +16,7 @@ import { ComponentCatalog, ComponentDetailView } from "../components/Views.tsx";
 
 function useAssets(id: string) {
   const comps = useComponents(id), tokens = useDraftTokens(id), styles = useDraftStyles(id);
-  return { comps, tokens, styles, loading: comps.isLoading || tokens.isLoading || styles.isLoading, error: comps.error ?? tokens.error ?? styles.error };
+  return { comps, tokens, styles, loading: comps.isLoading || tokens.isLoading || styles.isLoading, error: comps.data && tokens.data && styles.data ? null : comps.error ?? tokens.error ?? styles.error }; // a failed refetch keeps showing what we have
 }
 
 export function ComponentsPage() {
@@ -51,7 +52,8 @@ export function ComponentPage() {
   const cid = useParams().componentId!;
   const nav = useNavigate();
   const { comps, tokens, styles, loading, error } = useAssets(id);
-  const save = useSaveComponent(id);
+  const { base: comp, setDirty, release } = useEditBase(comps.data?.find((c) => c.id === cid));
+  const save = useSaveComponent(id, release);
   const del = useDeleteComponent(id);
   const [editing, setEditing] = useState(cid === "new");
   const [confirm, setConfirm] = useState(false);
@@ -59,7 +61,6 @@ export function ComponentPage() {
   if (loading) return <Loading />;
   if (error) return <ErrorBox error={error} />;
   const isNew = cid === "new";
-  const comp = comps.data!.find((c) => c.id === cid);
   if (!isNew && !comp) return <ErrorBox error={new Error("Component not found")} />;
   const doc = tokens.data!.document, css = styles.data!.css;
   return (
@@ -82,7 +83,7 @@ export function ComponentPage() {
         </HowTo>
       )}
       {editing ? (
-        <ComponentForm key={comp?.version ?? "new"} initial={comp ?? blank} doc={doc} styles={css} saving={save.isPending} readOnly={archived}
+        <ComponentForm key={comp?.version ?? "new"} initial={comp ?? blank} doc={doc} styles={css} saving={save.isPending} readOnly={archived} onDirty={setDirty}
           onSave={(input) => save.mutate({ componentId: comp?.id, version: comp?.version, input }, {
             onSuccess: (r) => { if (isNew) nav(`/ds/${id}/components/${r.id}`, { replace: true }); else setEditing(false); },
           })} />
@@ -96,19 +97,20 @@ export function ComponentPage() {
 export function StylesPage() {
   const id = useParams().id!;
   const q = useDraftStyles(id);
-  const save = useSaveStyles(id);
+  const { base, setDirty, release } = useEditBase(q.data);
+  const save = useSaveStyles(id, release);
   const tokens = useDraftTokens(id).data?.document;
   const archived = useArchived();
   if (q.isLoading) return <Loading />;
-  if (q.error || !q.data) return <ErrorBox error={q.error} />;
-  return <StylesEditor key={q.data.version} css={q.data.css} tokens={tokens} readOnly={archived} saving={save.isPending} onSave={(css) => save.mutate({ css, version: q.data.version })} />;
+  if (!base) return <ErrorBox error={q.error} />;
+  return <StylesEditor key={base.version} css={base.css} tokens={tokens} readOnly={archived} saving={save.isPending} onDirty={setDirty} onSave={(css) => save.mutate({ css, version: base.version })} />;
 }
 
-function StylesEditor({ css, tokens, onSave, saving, readOnly }: { css: string; tokens?: TokenDocument; onSave: (c: string) => void; saving: boolean; readOnly: boolean }) {
+function StylesEditor({ css, tokens, onSave, onDirty, saving, readOnly }: { css: string; tokens?: TokenDocument; onSave: (c: string) => void; onDirty: (dirty: boolean) => void; saving: boolean; readOnly: boolean }) {
   const [text, setText] = useState(css);
   const hints = useMemo<EditorHints>(() => ({ variables: tokens ? cssVariables(tokens) : [] }), [tokens]);
   const dirty = text !== css;
-  useUnsavedGuard(dirty);
+  useUnsavedGuard(dirty, { onDirty });
   return (
     <div>
       <PageTitle actions={<>{dirty && <Badge tone="amber">Unsaved changes</Badge>}<Button variant="primary" disabled={readOnly || !dirty || saving || text.length > 512 * 1024} onClick={() => onSave(text)}>Save</Button></>} back={{ to: "..", label: "Components" }}>Shared styles</PageTitle>
