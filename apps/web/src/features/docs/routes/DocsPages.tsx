@@ -2,7 +2,7 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useArchived } from "../../../shared/api/hooks.ts";
-import { Button, ConfirmDialog, ErrorBox, Loading, HowTo, PageTitle } from "../../../shared/ui.tsx";
+import { Button, ConfirmDialog, ErrorBox, Loading, HowTo, PageTitle, buttonClass } from "../../../shared/ui.tsx";
 import { useDeleteDoc, useDocs, useSaveDoc } from "../api/queries.ts";
 import { DocForm } from "../components/DocForm.tsx";
 import { DocBody, DocList } from "../components/Views.tsx";
@@ -16,7 +16,7 @@ export function DocsPage() {
   return (
     <div>
       <PageTitle actions={archived ? <Button variant="primary" disabled><Plus size={14} />New page</Button>
-        : <Link to={`/ds/${id}/docs/new`}><Button variant="primary"><Plus size={14} />New page</Button></Link>}>Docs</PageTitle>
+        : <Link to={`/ds/${id}/docs/new`} className={buttonClass("primary")}><Plus size={14} />New page</Link>}>Docs</PageTitle>
       <HowTo>
         <p>Docs are pages of guidance written in Markdown: principles, how to use the components, accessibility rules, changelogs. Click <strong>New page</strong> to write one. Headings, lists, links, tables and code blocks are supported.</p>
         <p>Pages are part of the draft. They're published with the next release, together with tokens and components.</p>

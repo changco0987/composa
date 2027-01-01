@@ -13,11 +13,12 @@ const variants: Record<Variant, string> = {
   ghost: "text-neutral-700 hover:bg-neutral-100 hover:text-neutral-900",
 };
 
+/** The button look, also for links that should look like buttons (a <button> inside a link is two tab stops). */
+export const buttonClass = (variant: Variant = "secondary", className?: string) =>
+  cx("inline-flex h-10 shrink-0 select-none items-center gap-1.5 whitespace-nowrap rounded-lg px-4 text-sm font-medium transition-[background-color,border-color,color,scale] duration-150 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50", variant === "ghost" && "px-3", variants[variant], className);
+
 export const Button = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }>(
-  ({ variant = "secondary", className, type = "button", ...p }, ref) => (
-    <button ref={ref} type={type} {...p}
-      className={cx("inline-flex h-10 shrink-0 select-none items-center gap-1.5 whitespace-nowrap rounded-lg px-4 text-sm font-medium transition-[background-color,border-color,color,scale] duration-150 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50", variant === "ghost" && "px-3", variants[variant], className)} />
-  ),
+  ({ variant = "secondary", className, type = "button", ...p }, ref) => <button ref={ref} type={type} {...p} className={buttonClass(variant, className)} />,
 );
 
 // Full width unless the caller sets a width: two width classes would conflict, and CSS order (not class order) picks the winner.
