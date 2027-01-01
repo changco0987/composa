@@ -54,7 +54,7 @@ export function DsGate() {
   const id = useParams().id!;
   const q = useDesignSystem(id);
   if (q.isLoading) return <Loading />;
-  if (q.error || !q.data) return <ErrorBox error={q.error ?? new Error("Not found")} />;
+  if (!q.data) return <ErrorBox error={q.error ?? new Error("Not found")} />;
   return <Outlet />;
 }
 
@@ -134,9 +134,9 @@ export function ReleaseLayout() {
         {canEdit(ds) && <Link to={`/ds/${id}`} className={buttonClass()}>Back to draft</Link>}
         <a href={api.releases.exportUrl(id, Number(n))} download className={buttonClass()}><Download size={14} />Download zip</a>
       </>} />
-      {/* Viewers only ever see releases, so their People tab lives here. */}
+      {/* Viewers and readers only ever see releases, so their People tab lives here. */}
       {copying && <CopyDialog id={id} sourceName={ds.name} release={Number(n)} open onOpenChange={setCopying} />}
-      <Sections label="Release sections" links={[["tokens", "Tokens"], ["components", "Components"], ["docs", "Docs"], ["assets", "Assets"], ...(ds.myRole === "viewer" || ds.myRole === "editor" ? [["people", "People"]] : [])]} />
+      <Sections label="Release sections" links={[["tokens", "Tokens"], ["components", "Components"], ["docs", "Docs"], ["assets", "Assets"], ...(ds.myRole !== "owner" ? [["people", "People"]] : [])]} />
     </div>
   );
 }

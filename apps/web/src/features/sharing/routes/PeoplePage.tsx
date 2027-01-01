@@ -6,7 +6,7 @@ import { useMembers } from "../api/queries.ts";
 
 const ROLE = { owner: "Owner", editor: "Editor", viewer: "Viewer" } as const;
 
-/** Read-only list of everyone in the design system, for members who can't manage sharing. */
+/** Read-only list of everyone in the design system, for everyone who can read it but not manage sharing. Readers get no emails. */
 export function PeoplePage() {
   const id = useParams().id!;
   const ds = useDesignSystem(id);

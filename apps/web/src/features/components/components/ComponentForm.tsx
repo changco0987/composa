@@ -18,14 +18,14 @@ const schema = z.object({
 });
 type Fields = z.infer<typeof schema>;
 
-export function ComponentForm({ initial, doc, styles, onSave, saving, readOnly }: { initial: ComponentInput; doc: TokenDocument; styles: string; onSave: (c: ComponentInput) => void; saving?: boolean; readOnly?: boolean }) {
+export function ComponentForm({ initial, doc, styles, onSave, onDirty, saving, readOnly }: { initial: ComponentInput; doc: TokenDocument; styles: string; onSave: (c: ComponentInput) => void; onDirty: (dirty: boolean) => void; saving?: boolean; readOnly?: boolean }) {
   const [html, setHtml] = useState(initial.previewHtml);
   const hints = useMemo<EditorHints>(() => ({ variables: cssVariables(doc), classes: classNamesIn(styles) }), [doc, styles]);
   const [readme, setReadme] = useState(initial.readme);
   const form = useForm<Fields>({ resolver: zodResolver(schema), defaultValues: { name: initial.name, group: initial.group, subtitle: initial.subtitle ?? "", height: initial.height } });
   const { register, handleSubmit, watch, formState: { errors, isDirty } } = form;
   const dirty = isDirty || html !== initial.previewHtml || readme !== initial.readme;
-  useUnsavedGuard(dirty && !saving);
+  useUnsavedGuard(dirty, { saving, onDirty });
   const height = watch("height");
   const htmlTooBig = html.length > 200_000, readmeTooBig = readme.length > 100_000;
   return (

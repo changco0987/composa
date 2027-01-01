@@ -5345,7 +5345,7 @@ export interface components {
         MemberDto: {
             /** Format: uuid */
             userId: string;
-            email: string;
+            email: null | string;
             displayName: string;
             role: components["schemas"]["MemberRole"];
             /** Format: int64 */
