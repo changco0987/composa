@@ -13,11 +13,11 @@ const schema = z.object({
   order: z.number({ error: "Enter a number" }).int(),
 });
 
-export function DocForm({ initial, onSave, saving, readOnly }: { initial: DocPageInput; onSave: (d: DocPageInput) => void; saving?: boolean; readOnly?: boolean }) {
+export function DocForm({ initial, onSave, onDirty, saving, readOnly }: { initial: DocPageInput; onSave: (d: DocPageInput) => void; onDirty: (dirty: boolean) => void; saving?: boolean; readOnly?: boolean }) {
   const [md, setMd] = useState(initial.markdown);
   const { register, handleSubmit, formState: { errors, isDirty } } = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { title: initial.title, slug: initial.slug, order: initial.order } });
   const dirty = isDirty || md !== initial.markdown;
-  useUnsavedGuard(dirty && !saving);
+  useUnsavedGuard(dirty, { saving, onDirty });
   const tooBig = md.length > 200_000;
   return (
     <form className="space-y-3" onSubmit={handleSubmit((v) => onSave({ ...v, markdown: md }))}>
