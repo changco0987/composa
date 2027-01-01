@@ -2,7 +2,7 @@
 
 Three ways to run a release. Release-specific steps (migrations, new settings) are in [release-notes.md](release-notes.md); read the entry for the release first.
 
-Every release reaches `main` through `feature/* → development → sandbox → main`, and only when CI passes. CI publishes the images `ghcr.io/changco0987/composa-api` and `composa-web` tagged `main` / `latest`, `sandbox`, `development` and `sha-<commit>`.
+Every release reaches `main` through `feature/* → development → sandbox → main`, and only when CI passes. CI publishes the images `ghcr.io/changco0987/composa-api` and `composa-web` tagged `main` / `latest` and `sha-<commit>` when `main` changes.
 
 All three ways share these rules:
 
@@ -171,4 +171,4 @@ Put TLS in front of port 8080 with a reverse proxy (Caddy, nginx, Traefik or a l
    gunzip -c composa-<date>.sql.gz | docker compose exec -T db sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD" composa'
    ```
 
-To test a release before production, run the same steps on a second server with `COMPOSA_TAG=sandbox`.
+To test a change before production, build the `sandbox` branch on a second server (`git checkout sandbox && docker compose up -d --build`).
