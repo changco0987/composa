@@ -65,7 +65,7 @@ function useDesignSystemItems(id: string | undefined, enabled: boolean): SearchI
       for (const t of tokenNames(tokens?.document)) items.push({ id: `t-${t.kind}-${t.name}`, label: t.name, group: "Tokens", to: `${base}/tokens`, hint: t.kind });
     } else if (n > 0) {
       const v = `${base}/v/${n}`;
-      for (const [label, path] of [["Tokens", "tokens"], ["Components", "components"], ["Docs", "docs"], ["Assets", "assets"], ["People", "people"]] as const)
+      for (const [label, path] of [["Tokens", "tokens"], ["Components", "components"], ["Docs", "docs"], ["Assets", "assets"], ...(ds.myRole === "viewer" ? [["People", "people"]] : [])])
         items.push({ id: `s-${path}`, label, group: ds.name, to: `${v}/${path}` });
       const snap = release?.snapshot as unknown as Snapshot | undefined;
       for (const c of snap?.components ?? []) items.push({ id: `c-${c.name}`, label: c.name, group: "Components", to: `${v}/components/${encodeURIComponent(c.name)}`, hint: c.group });
