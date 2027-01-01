@@ -121,6 +121,7 @@ Register an account, then create a design system or **Import** a zip.
 ```sh
 dotnet test apps/api      # backend; DB tests create and drop composa_test_* databases
                           # (override the server with COMPOSA_TEST_MYSQL)
+pnpm lint                 # frontend lint (oxlint)
 pnpm test                 # frontend unit tests
 pnpm e2e                  # end-to-end; needs the API running
                           # first time: pnpm --filter web exec playwright install chromium
