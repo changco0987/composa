@@ -1,9 +1,10 @@
 import { useEffect } from "react";
 import { useBlocker } from "react-router";
 
-/** Warns on in-app navigation (needs a data router) and on tab close while `dirty`. */
-export function useUnsavedGuard(dirty: boolean) {
-  const blocker = useBlocker(dirty);
+/** Warns on in-app navigation (needs a data router) and on tab close while `dirty`, except during a save. `onDirty` is told of every change (see useEditBase). */
+export function useUnsavedGuard(dirty: boolean, { saving = false, onDirty }: { saving?: boolean; onDirty?: (dirty: boolean) => void } = {}) {
+  const warn = dirty && !saving;
+  const blocker = useBlocker(warn);
   useEffect(() => {
     if (blocker.state === "blocked") {
       if (window.confirm("You have unsaved changes. Leave this page?")) blocker.proceed();
@@ -11,9 +12,13 @@ export function useUnsavedGuard(dirty: boolean) {
     }
   }, [blocker]);
   useEffect(() => {
-    if (!dirty) return;
+    if (!warn) return;
     const h = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener("beforeunload", h);
     return () => window.removeEventListener("beforeunload", h);
-  }, [dirty]);
+  }, [warn]);
+  useEffect(() => {
+    onDirty?.(dirty);
+    return () => onDirty?.(false);
+  }, [dirty, onDirty]);
 }

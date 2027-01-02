@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { useArchived, useReleases } from "../../../shared/api/hooks.ts";
 import { toast } from "../../../shared/toast.tsx";
-import { Button, Card, ConfirmDialog, ErrorBox, Loading, HowTo, PageTitle } from "../../../shared/ui.tsx";
+import { Button, Card, ConfirmDialog, ErrorBox, Loading, HowTo, PageTitle, buttonClass } from "../../../shared/ui.tsx";
 import { useRestore } from "../api/queries.ts";
 import { PublishDialog } from "../components/PublishDialog.tsx";
 
@@ -18,7 +18,7 @@ export function ReleasesPage() {
   return (
     <div>
       <PageTitle actions={<>
-        <Link to={`/ds/${id}/compare`}><Button>Compare</Button></Link>
+        <Link to={`/ds/${id}/compare`} className={buttonClass()}>Compare</Link>
         <Button variant="primary" disabled={archived} onClick={() => setPublishing(true)}>Publish</Button>
       </>}>Releases</PageTitle>
       <HowTo>
@@ -39,7 +39,7 @@ export function ReleasesPage() {
                   <p className="mt-1 whitespace-pre-wrap break-words text-sm text-neutral-600">{r.notes}</p>
                 </div>
                 <div className="flex shrink-0 gap-2">
-                  <Link to={`/ds/${id}/v/${r.number}/tokens`}><Button>View</Button></Link>
+                  <Link to={`/ds/${id}/v/${r.number}/tokens`} className={buttonClass()}>View</Link>
                   <Button disabled={archived} onClick={() => setRestoring(r.number)}>Restore</Button>
                 </div>
               </Card>

@@ -482,6 +482,10 @@ test("import with preview, replace a draft from zip, public feed, copy a release
   // A reader copies the published version into a design system of their own.
   await publicFeed.getByRole("link", { name: new RegExp(`Target ${stamp}`) }).click();
   await expect(b).toHaveURL(/\/v\/1\/tokens/);
+  // Like a public repository's contributors, the people behind it are visible to readers.
+  await b.getByRole("navigation", { name: "Release sections" }).getByRole("link", { name: "People", exact: true }).click();
+  await expect(b.getByRole("list", { name: "People in this design system" }).getByRole("listitem")).toContainText([`Maker ${stamp}Owner`]);
+  await b.getByRole("link", { name: "Tokens", exact: true }).click();
   await b.getByRole("button", { name: "Make a copy" }).click();
   await b.getByRole("dialog").getByLabel("Name of the copy", { exact: true }).fill(`Fork ${stamp}`);
   await b.getByRole("dialog").getByRole("button", { name: "Make a copy", exact: true }).click();
