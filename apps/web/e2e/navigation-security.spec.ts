@@ -81,7 +81,7 @@ test("search, back links and design-system suggestions in the code editors", asy
   await expect(page).toHaveURL(/\/components$/);
 
   // Shared styles has a way back, and suggests the design system's CSS variables.
-  await page.getByRole("button", { name: "Shared styles" }).click();
+  await page.getByRole("link", { name: "Shared styles" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Shared styles" })).toBeVisible();
   const editor = page.getByRole("group", { name: "Shared styles CSS" }).locator(".monaco-editor").first();
   await expect(editor).toBeVisible({ timeout: 15_000 });

@@ -12,8 +12,8 @@ type How = "merge" | "replace";
 const asSnapshot = (tokens: unknown) => ({ format: 1, name: "", description: "", styles: "", tokens, components: [], docs: [], assets: [] }) as unknown as Snapshot;
 
 /** Brings tokens from another tool's file into this draft: merged in (add + update) or replacing all tokens. */
-export function ImportTokensDialog({ id, doc, version, open, onOpenChange }: { id: string; doc: TokenDocument; version: number; open: boolean; onOpenChange: (o: boolean) => void }) {
-  const save = useSaveTokens(id);
+export function ImportTokensDialog({ id, doc, version, release, open, onOpenChange }: { id: string; doc: TokenDocument; version: number; release: () => void; open: boolean; onOpenChange: (o: boolean) => void }) {
+  const save = useSaveTokens(id, { saved: release, release }); // an import replaces what the editor shows
   const [file, setFile] = useState<File | null>(null);
   const [read, setRead] = useState<TokenImport | null>(null);
   const [readError, setReadError] = useState<string | null>(null);

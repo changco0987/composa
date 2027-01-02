@@ -10,9 +10,13 @@ import { TypeEditor } from "./TypeEditor.tsx";
 
 const tab = "h-11 shrink-0 border-b-2 border-transparent px-3 text-sm font-medium text-neutral-600 transition-colors hover:text-neutral-900 data-[state=active]:border-brand data-[state=active]:text-neutral-900 disabled:opacity-40";
 
-/** Mount with `key={version}` so a successful save / reload resets the buffer. */
-export function TokensEditor({ doc, readOnly = false, onSave, saving }: { doc: TokenDocument; readOnly?: boolean; onSave?: (d: TokenDocument) => void; saving?: boolean }) {
+/** Mount with `key` from useEditBase: a reload starts over, a save keeps what was typed since (see useEditBase). */
+export function TokensEditor({ doc, readOnly = false, onSave, onDirty, saving }: { doc: TokenDocument; readOnly?: boolean; onSave?: (d: TokenDocument) => void; onDirty?: (dirty: boolean) => void; saving?: boolean }) {
   const [draft, setDraft] = useState(doc);
+  // A save landing moves `doc` onto the saved copy without a remount: take the server's copy unless edited since.
+  const [sent, setSent] = useState<TokenDocument | null>(null);
+  const [lastDoc, setLastDoc] = useState(doc);
+  if (doc !== lastDoc) { setLastDoc(doc); if (draft === sent) setDraft(doc); }
   const [tabValue, setTabValue] = useState("color");
   const [raw, setRaw] = useState("");
   const [rawIssues, setRawIssues] = useState<ValidationIssue[]>([]);
@@ -31,7 +35,7 @@ export function TokensEditor({ doc, readOnly = false, onSave, saving }: { doc: T
     invalid: (p) => visible.some((i) => i.path === p),
     touch: (p) => setTouched((t) => (t.has(p) ? t : new Set(t).add(p))),
   };
-  useUnsavedGuard(dirty); // read-only views are never dirty; an archive mid-edit keeps the warning for unsaved changes
+  useUnsavedGuard(dirty, { onDirty }); // read-only views are never dirty; an archive mid-edit keeps the warning for unsaved changes
 
   const patch: Patch = (fn) => setDraft((d) => { const c = structuredClone(d); fn(c); return c; });
 
@@ -52,7 +56,7 @@ export function TokensEditor({ doc, readOnly = false, onSave, saving }: { doc: T
   };
   // On the Raw tab, its own parse errors come first; after a Save attempt the form's errors show there too.
   const shown = tabValue === "raw" ? (rawIssues.length > 0 ? rawIssues : visible) : visible;
-  const save = () => (issues.length > 0 ? setShowAll(true) : onSave?.(draft));
+  const save = () => { if (issues.length > 0) return setShowAll(true); setSent(draft); onSave?.(draft); };
   const rawBroken = rawIssues.length > 0;
   const help = useMemo(() => tokenHelp(readOnly), [readOnly]);
 

@@ -1,4 +1,4 @@
-import { Navigate, createBrowserRouter } from "react-router";
+import { Navigate, createBrowserRouter, type RouteObject } from "react-router";
 import { AccountSettingsPage, ApiKeysPage } from "../features/account/index.ts";
 import { AdminLogPage, AdminUserPage, AdminUsersPage } from "../features/admin/index.ts";
 import { AssetsPage } from "../features/assets/index.ts";
@@ -10,17 +10,19 @@ import { ComparePage, ReleasesPage } from "../features/releases/index.ts";
 import { PeoplePage, SharingPage } from "../features/sharing/index.ts";
 import { TokensPage } from "../features/tokens/index.ts";
 import { AppShell } from "./AppShell.tsx";
+import { PageError } from "./PageError.tsx";
 import { DsGate, DsIndex, ReleaseLayout, WorkspaceLayout } from "./DsLayouts.tsx";
 import { ReleaseAssets, ReleaseComponent, ReleaseComponents, ReleaseDoc, ReleaseDocs, ReleaseTokens } from "./ReleaseViews.tsx";
 
-export const router = createBrowserRouter([
+export const routes: RouteObject[] = [{ errorElement: <PageError />, children: [
   { path: "/login", element: <LoginPage /> },
   { path: "/register", element: <RegisterPage /> },
   {
     element: <RequireAuth />,
     children: [{
       element: <AppShell />,
-      children: [
+      // A crashed page keeps the header, so people can go elsewhere.
+      children: [{ errorElement: <PageError />, children: [
         { path: "/", element: <HomePage /> },
         { path: "/account/api-keys", element: <ApiKeysPage /> },
         { path: "/account/settings", element: <AccountSettingsPage /> },
@@ -64,8 +66,10 @@ export const router = createBrowserRouter([
             },
           ],
         },
-      ],
+      ] }],
     }],
   },
   { path: "*", element: <Navigate to="/" replace /> },
-]);
+] }];
+
+export const router = createBrowserRouter(routes);
