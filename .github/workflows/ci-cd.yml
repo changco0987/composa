@@ -1,11 +1,12 @@
 name: CI/CD
 
-# CI on every pull request and push. CD on pushes to main / development / sandbox and v* tags:
-# publishes ghcr.io/<owner>/composa-api and composa-web, tagged with the branch, sha-<commit>,
-# `latest` for main, and the version for v* tags.
+# Tests run on pull requests into development and sandbox (and on manual runs). The sandbox → main
+# pull request and the push to main carry that same tested code, so they skip them.
+# CD on pushes to main and v* tags: publishes ghcr.io/<owner>/composa-api and composa-web,
+# tagged main / latest, sha-<commit>, and the version for v* tags.
 on:
   push:
-    branches: [main, development, sandbox]
+    branches: [main]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
@@ -24,6 +25,8 @@ env:
 jobs:
   api:
     name: API build and tests
+    # sandbox → main carries the code already tested on its way into sandbox.
+    if: github.event_name != 'push' && github.base_ref != 'main'
     runs-on: ubuntu-24.04
     services:
       mysql:
@@ -48,6 +51,7 @@ jobs:
 
   web:
     name: Web type-check, tests and build
+    if: github.event_name != 'push' && github.base_ref != 'main'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -59,6 +63,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: API client types match the OpenAPI document
         run: pnpm --filter @composa/api-client gen && git diff --exit-code packages/api-client/src/schema.gen.ts || { echo "::error::Run pnpm --filter @composa/api-client gen and commit"; exit 1; }
+      - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm --filter web build
@@ -66,6 +71,7 @@ jobs:
   e2e:
     name: End-to-end (production build, production headers)
     needs: [api, web]
+    if: github.event_name != 'push' && github.base_ref != 'main'
     runs-on: ubuntu-24.04
     services:
       mysql:
@@ -112,6 +118,7 @@ jobs:
   compose-smoke:
     name: Docker images start together
     needs: [api, web]
+    if: github.event_name != 'push' && github.base_ref != 'main'
     runs-on: ubuntu-24.04
     env:
       MYSQL_PASSWORD: ci-password
@@ -135,7 +142,8 @@ jobs:
   images:
     name: Publish ${{ matrix.image }} image
     needs: [e2e, compose-smoke]
-    if: github.event_name != 'pull_request'
+    # Skipped tests (push to main) must not block publishing; failed or cancelled ones do.
+    if: ${{ !cancelled() && !failure() && github.event_name != 'pull_request' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read

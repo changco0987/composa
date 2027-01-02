@@ -1,14 +1,16 @@
-import { api, type DesignSystemSummary } from "@composa/api-client";
+import { api, ApiError, type DesignSystemSummary } from "@composa/api-client";
 import { tokensToCss, toTailwindTheme } from "@composa/schemas";
 import * as Menu from "@radix-ui/react-dropdown-menu";
+import { useQueryClient } from "@tanstack/react-query";
 import { Archive, Copy, Download } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, Navigate, Outlet, useLocation, useParams, useSearchParams } from "react-router";
 import { CopyDialog, PresenceStack, StatusBadges } from "../features/design-systems/index.ts";
 import { PublishDialog } from "../features/releases/index.ts";
 import { useDesignSystem, useDraftTokens } from "../shared/api/hooks.ts";
+import { k } from "../shared/api/keys.ts";
 import { downloadText } from "../shared/download.ts";
-import { Button, ErrorBox, Loading } from "../shared/ui.tsx";
+import { Button, ErrorBox, Loading, buttonClass } from "../shared/ui.tsx";
 
 const canEdit = (ds: DesignSystemSummary) => ds.myRole === "owner" || ds.myRole === "editor";
 const navCls = ({ isActive }: { isActive: boolean }) =>
@@ -49,11 +51,37 @@ function DsHeader({ id, title, badges, actions }: { id: string; title: string; b
   );
 }
 
+/** The API hides design systems you can't open behind 404, and answers 403 below the role an action needs. */
+const accessDenied = (e: unknown) => e instanceof ApiError && (e.status === 403 || e.status === 404);
+
 /** Loads the summary once for everything under /ds/:id. */
 export function DsGate() {
   const id = useParams().id!;
   const q = useDesignSystem(id);
+  const client = useQueryClient();
+  // A 403/404 from anything in this design system may mean access was removed or reduced: re-read the summary,
+  // which then either leaves (below) or carries the new role (WorkspaceLayout sends readers to the release view).
+  useEffect(() => {
+    const recheck = () => client.invalidateQueries({ queryKey: k.ds(id), exact: true });
+    const offQueries = client.getQueryCache().subscribe((e) => {
+      const [scope, dsId] = e.query.queryKey;
+      // Not the summary itself: its own 404 is handled below, and re-checking it would loop.
+      if (e.type === "updated" && e.action.type === "error" && accessDenied(e.action.error) && dsId === id
+        && (scope === "presence" || (scope === "ds" && e.query.queryKey.length > 2))) recheck();
+    });
+    const offMutations = client.getMutationCache().subscribe((e) => {
+      if (e.type === "updated" && e.action.type === "error" && accessDenied(e.action.error)) recheck();
+    });
+    return () => { offQueries(); offMutations(); };
+  }, [client, id]);
   if (q.isLoading) return <Loading />;
+  // Even with a copy on screen: what's loaded stays out of reach once access is gone.
+  if (accessDenied(q.error)) return (
+    <div role="alert" className="animate-fade rounded-xl border border-neutral-300 bg-neutral-100 p-6 text-sm text-neutral-700">
+      <p className="font-medium text-neutral-900">You don't have access to this design system.</p>
+      <p className="mt-1">It was deleted, or the owner removed you. <Link to="/" className="font-medium underline">Back to your design systems</Link></p>
+    </div>
+  );
   if (!q.data) return <ErrorBox error={q.error ?? new Error("Not found")} />;
   return <Outlet />;
 }
@@ -131,12 +159,12 @@ export function ReleaseLayout() {
     <div>
       <DsHeader id={id} title={ds.name} badges={<><span className="rounded-full bg-green-100 px-2.5 py-1 text-xs font-medium text-green-900">v{n} (read-only)</span>{ds.archivedAt && <span className="rounded-full bg-neutral-200 px-2.5 py-1 text-xs font-medium text-neutral-900">Archived</span>}</>} actions={<>
         <Button onClick={() => setCopying(true)}><Copy size={14} />Make a copy</Button>
-        {canEdit(ds) && <Link to={`/ds/${id}`}><Button>Back to draft</Button></Link>}
-        <a href={api.releases.exportUrl(id, Number(n))} download><Button><Download size={14} />Download zip</Button></a>
+        {canEdit(ds) && <Link to={`/ds/${id}`} className={buttonClass()}>Back to draft</Link>}
+        <a href={api.releases.exportUrl(id, Number(n))} download className={buttonClass()}><Download size={14} />Download zip</a>
       </>} />
-      {/* Viewers only ever see releases, so their People tab lives here. */}
+      {/* Viewers and readers only ever see releases, so their People tab lives here. */}
       {copying && <CopyDialog id={id} sourceName={ds.name} release={Number(n)} open onOpenChange={setCopying} />}
-      <Sections label="Release sections" links={[["tokens", "Tokens"], ["components", "Components"], ["docs", "Docs"], ["assets", "Assets"], ...(ds.myRole === "viewer" || ds.myRole === "editor" ? [["people", "People"]] : [])]} />
+      <Sections label="Release sections" links={[["tokens", "Tokens"], ["components", "Components"], ["docs", "Docs"], ["assets", "Assets"], ...(ds.myRole !== "owner" ? [["people", "People"]] : [])]} />
     </div>
   );
 }

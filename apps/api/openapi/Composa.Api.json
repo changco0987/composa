@@ -6095,7 +6095,10 @@
             "format": "uuid"
           },
           "email": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "displayName": {
             "type": "string"

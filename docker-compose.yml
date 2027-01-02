@@ -1,7 +1,7 @@
 # Composa: MySQL + API + web (nginx serves the app and proxies /api). Open http://localhost:${COMPOSA_PORT:-8080}
 #   cp .env.example .env    # then set the passwords
 #   docker compose up -d --build          # build locally
-#   COMPOSA_TAG=development docker compose pull && docker compose up -d   # or run published images
+#   COMPOSA_TAG=latest docker compose pull && docker compose up -d   # or run published images
 services:
   db:
     image: mysql:8.0

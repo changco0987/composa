@@ -121,6 +121,7 @@ Register an account, then create a design system or **Import** a zip.
 ```sh
 dotnet test apps/api      # backend; DB tests create and drop composa_test_* databases
                           # (override the server with COMPOSA_TEST_MYSQL)
+pnpm lint                 # frontend lint (oxlint)
 pnpm test                 # frontend unit tests
 pnpm e2e                  # end-to-end; needs the API running
                           # first time: pnpm --filter web exec playwright install chromium
@@ -175,7 +176,7 @@ To run the images CI published instead of building them:
 
 ```sh
 echo <token with read:packages> | docker login ghcr.io -u <github-user> --password-stdin
-COMPOSA_TAG=development docker compose pull && docker compose up -d
+COMPOSA_TAG=latest docker compose pull && docker compose up -d
 ```
 
 | Volume | Holds |
@@ -197,7 +198,7 @@ gunzip -c /var/lib/composa/backups/composa-<date>.sql.gz | mariadb -h 127.0.0.1 
 
 ## CI/CD
 
-[`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml) runs on every pull request and on pushes to `main`, `development` and `sandbox`:
+[`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml) runs the checks below on pull requests into `development` and `sandbox`. The `sandbox` → `main` pull request and the push to `main` carry that same tested code, so they skip the checks; the push to `main` only publishes the images:
 
 | Job | Checks |
 |---|---|
@@ -205,9 +206,9 @@ gunzip -c /var/lib/composa/backups/composa-<date>.sql.gz | mariadb -h 127.0.0.1 
 | Web | Generated API client types are current, type-check, Vitest, production build |
 | End-to-end | Playwright against the production build served with the production security headers; fails on any CSP violation |
 | Docker | `docker compose up --build`, then health, page, headers and a registration through nginx |
-| Publish (pushes only) | Builds and pushes `ghcr.io/changco0987/composa-api` and `composa-web` |
+| Publish (`main` and `v*` tags) | Builds and pushes `ghcr.io/changco0987/composa-api` and `composa-web` |
 
-Image tags: the branch name (`main`, `development`, `sandbox`), `sha-<commit>`, `latest` for `main`, and `1.2.3` for a `v1.2.3` tag. Deploying is pulling a tag with the compose file above on the target host.
+Image tags: `main`, `sha-<commit>`, `latest` for `main`, and `1.2.3` for a `v1.2.3` tag. Deploying is pulling a tag with the compose file above on the target host.
 
 ## Branches
 
@@ -220,11 +221,11 @@ feature/* ──PR──▶ development ──PR──▶ sandbox ──PR──
 | Branch | Purpose | Receives PRs from |
 |---|---|---|
 | `feature/*`, `fix/*`, `chore/*`, `docs/*` | One change each, branched from `development` | — |
-| `development` | Integration; CI publishes `development` images | work branches |
-| `sandbox` | Pre-release testing and demos; CI publishes `sandbox` images | `development` only |
+| `development` | Integration | work branches |
+| `sandbox` | Pre-release testing and demos | `development` only |
 | `main` | Released code; CI publishes `latest` images | `sandbox` only |
 
-Nobody pushes to `development`, `sandbox` or `main` directly. The **PR flow** check ([`.github/workflows/pr-flow.yml`](.github/workflows/pr-flow.yml)) fails any pull request that skips a stage, and branch rules on all three branches require a pull request, the **PR flow** and **CI/CD** checks, and the maintainer's approval ([`CODEOWNERS`](.github/CODEOWNERS)).
+Nobody pushes to `development`, `sandbox` or `main` directly. The **PR flow** check ([`.github/workflows/pr-flow.yml`](.github/workflows/pr-flow.yml)) fails any pull request that skips a stage, and branch rules on all three branches require a pull request and the **PR flow** and **CI/CD** checks, for everyone. Collaborators' pull requests also need the maintainer's approval ([`CODEOWNERS`](.github/CODEOWNERS)). The maintainer may merge their own pull requests without a review (for example rule, CI/CD or housekeeping changes), but never with failing checks.
 
 ## Contributing and security
 
