@@ -38,6 +38,7 @@ beforeEach(() => {
     if (server.gone) return json({ title: "Not Found", status: 404 }, 404);
     if (server.down) return json({ title: "Server error" }, 500);
     if (init.method === "PUT") {
+      await new Promise((r) => setTimeout(r, 20));
       const body = JSON.parse(init.body as string) as { version: number };
       server.puts.push(body);
       if (body.version !== server.version) return json({ title: "Edit conflict", status: 409 }, 409);
@@ -130,6 +131,32 @@ it.each(editors.slice(2))("$path: editing again right after a save starts from t
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await screen.findByRole("button", { name: "Edit" });
   expect(server.puts.map((p) => p.version)).toEqual([3, 4]);
+});
+
+it.each(editors.slice(0, 2))("$path: text typed while a save is in progress stays, and saves on top of it", async (e) => {
+  const { field } = await startEditing(e);
+  fireEvent.change(field, { target: { value: "#abcdef" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  fireEvent.change(screen.getByLabelText(e.label), { target: { value: "#fedcba" } });
+  await waitFor(() => expect(server.puts).toHaveLength(1));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).toBeEnabled());
+  expect(screen.getByLabelText(e.label)).toHaveValue("#fedcba");
+  expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument());
+  expect(server.puts.map((p) => p.version)).toEqual([3, 4]);
+  expect(screen.getByLabelText(e.label)).toHaveValue("#fedcba");
+  expect(toasts).toEqual([]);
+});
+
+it.each(editors.slice(0, 2))("$path: after a save with nothing typed since, the editor shows the saved copy", async (e) => {
+  const { field } = await startEditing(e);
+  fireEvent.change(field, { target: { value: "#abcdef" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument());
+  expect(screen.getByLabelText(e.label)).toHaveValue("#abcdef");
+  expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
 });
 
 const noAccess = "You don't have access to this design system.";

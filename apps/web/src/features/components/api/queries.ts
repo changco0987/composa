@@ -28,11 +28,11 @@ export function useDeleteComponent(id: string) {
   return useMutation({ mutationFn: (cid: string) => api.draft.deleteComponent(id, cid), onSuccess: () => void inv(), onError: (e) => handleMutationError(e) });
 }
 
-export function useSaveStyles(id: string, release: () => void) {
+export function useSaveStyles(id: string, { saved, release }: { saved: () => void; release: () => void }) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (b: { css: string; version: number }) => api.draft.saveStyles(id, b),
-    onSuccess: (r) => { release(); qc.setQueryData([...k.draft(id), "styles"], r); qc.invalidateQueries({ queryKey: k.ds(id), exact: true }); },
+    onSuccess: (r) => { saved(); qc.setQueryData([...k.draft(id), "styles"], r); qc.invalidateQueries({ queryKey: k.ds(id), exact: true }); },
     onError: (e) => handleMutationError(e, () => { release(); qc.invalidateQueries({ queryKey: [...k.draft(id), "styles"] }); }),
   });
 }
