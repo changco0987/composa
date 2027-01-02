@@ -158,7 +158,7 @@ function Shell({ children }: { children: ReactNode }) {
           </div>
           <div aria-hidden className="pointer-events-none absolute -bottom-32 -right-32 size-[420px] rounded-full border-[56px] border-[#f3c6c7]/15" />
         </aside>
-        <main className="relative z-10 flex flex-col overflow-hidden px-6 sm:px-10 min-h-dvh md:justify-center lg:!min-h-0 min-[1441px]:rounded-r-2xl min-[1441px]:bg-canvas">
+        <main className="relative z-10 flex flex-col overflow-hidden px-6 sm:px-10 min-h-dvh md:justify-center lg:!min-h-0 lg:bg-canvas [.dark_&]:lg:bg-[#33322c] min-[1441px]:rounded-r-2xl">
           {/* Tablet: the same curve and headline as the desktop panel, on the orange page. */}
           <div aria-hidden className="pointer-events-none absolute -bottom-24 -right-40 size-[340px] rounded-full border-[48px] border-[#f3c6c7]/15 md:-bottom-28 md:-right-32 md:size-[420px] md:border-[56px] lg:hidden [@media(max-width:767px)_and_(max-height:679px)]:hidden" />
           <div className="order-last mx-auto mt-auto block w-full max-w-md px-1 pb-10 pt-10 text-white [@media(max-width:767px)_and_(max-height:799px)]:pb-5 [@media(max-width:767px)_and_(max-height:799px)]:pt-6 [@media(max-width:767px)_and_(max-height:679px)]:hidden lg:hidden md:mt-0 md:px-0 md:pb-0 md:pt-10">
