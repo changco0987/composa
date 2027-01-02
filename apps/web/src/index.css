@@ -169,3 +169,8 @@ code, kbd, pre, samp { font-family: var(--font-mono); }
 .md a { @apply text-link underline underline-offset-2; }
 .md table { @apply block overflow-x-auto; }
 .md { @apply leading-relaxed text-neutral-700; }
+
+/* Every button and button-like control gets the pointer cursor (Tailwind preflight resets buttons to default). */
+@layer base {
+  button:not(:disabled), [role="button"], summary { cursor: pointer; }
+}

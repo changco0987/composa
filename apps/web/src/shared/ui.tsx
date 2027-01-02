@@ -8,9 +8,9 @@ const cx = (...c: (string | false | undefined)[]) => c.filter(Boolean).join(" ")
 type Variant = "primary" | "secondary" | "danger" | "ghost";
 const variants: Record<Variant, string> = {
   primary: "bg-accent text-white hover:bg-accent-hover",
-  secondary: "bg-surface text-neutral-900 border border-neutral-300 hover:border-neutral-400 hover:bg-neutral-50",
+  secondary: "bg-surface text-neutral-900 border border-neutral-300 hover:border-neutral-400 hover:bg-neutral-100",
   danger: "bg-danger text-white hover:bg-danger-hover",
-  ghost: "text-neutral-700 hover:bg-neutral-100 hover:text-neutral-900",
+  ghost: "text-neutral-700 hover:bg-neutral-200 hover:text-neutral-900",
 };
 
 /** The button look, also for links that should look like buttons (a <button> inside a link is two tab stops). */
@@ -43,11 +43,11 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<H
 export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(({ className, ...p }, ref) => <select ref={ref} {...p} className={control(className)} />);
 
 /** Label + control + error. `children` receives the generated id and must put it on the control. */
-export function Field({ label, error, children }: { label: string; error?: string; children: (id: string) => ReactNode }) {
+export function Field({ label, error, required, children }: { label: string; error?: string; required?: boolean; children: (id: string) => ReactNode }) {
   const id = useId();
   return (
     <div className="space-y-1">
-      <label htmlFor={id} className="block text-sm font-medium text-neutral-800">{label}</label>
+      <label htmlFor={id} className="block text-sm font-medium text-neutral-800">{label}{required && <span aria-hidden className="ml-0.5 text-brand">*</span>}</label>
       {children(id)}
       {error && <p role="alert" className="animate-fade text-sm text-red-600">{error}</p>}
     </div>
