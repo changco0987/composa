@@ -18,7 +18,7 @@ const toasts = vi.hoisted((): { title: string; action?: { onClick: () => void } 
 vi.mock("../shared/toast.tsx", () => ({ toast: (title: string, action?: { onClick: () => void }) => toasts.push({ title, action }) }));
 
 /** A server holding one version of each draft resource; `text` is the field each test edits. */
-let server: { version: number; text: string; down: boolean; puts: { version: number }[] };
+let server: { version: number; text: string; down: boolean; gone: boolean; puts: { version: number }[]; summaryReads: number };
 const resources: Record<string, () => unknown> = {
   "": () => ({ id: "abc", name: "DS", myRole: "owner", archivedAt: null, latestRelease: null, version: 1 }),
   "/draft/tokens": () => ({ document: { name: "T", version: 1, color: { tokens: [{ name: "color-primary", value: server.text, usage: "" }] } }, version: server.version }),
@@ -29,12 +29,13 @@ const resources: Record<string, () => unknown> = {
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 beforeEach(() => {
-  server = { version: 3, text: "#111111", down: false, puts: [] };
+  server = { version: 3, text: "#111111", down: false, gone: false, puts: [], summaryReads: 0 };
   toasts.length = 0;
   // Missing in jsdom.
   Element.prototype.scrollIntoView = vi.fn();
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit = {}) => {
+    if (server.gone) return json({ title: "Not Found", status: 404 }, 404);
     if (server.down) return json({ title: "Server error" }, 500);
     if (init.method === "PUT") {
       const body = JSON.parse(init.body as string) as { version: number };
@@ -43,6 +44,7 @@ beforeEach(() => {
       return json({ ...body, version: ++server.version });
     }
     await new Promise((r) => setTimeout(r, 20));
+    if (url === "/api/design-systems/abc") server.summaryReads++;
     return json(resources[url.replace("/api/design-systems/abc", "")]?.() ?? []);
   }));
 });
@@ -128,4 +130,34 @@ it.each(editors.slice(2))("$path: editing again right after a save starts from t
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await screen.findByRole("button", { name: "Edit" });
   expect(server.puts.map((p) => p.version)).toEqual([3, 4]);
+});
+
+const noAccess = "You don't have access to this design system.";
+
+it.each(editors)("$path: losing access closes the open design system on the next background load", async (e) => {
+  const { client, field } = await startEditing(e);
+  fireEvent.change(field, { target: { value: "#abcdef" } });
+  server.gone = true;
+  await client.refetchQueries({ queryKey: ["ds", "abc", "draft"] });
+  expect(await screen.findByText(noAccess)).toBeInTheDocument();
+  expect(screen.queryByLabelText(e.label)).not.toBeInTheDocument();
+});
+
+it("tokens: losing access closes the design system when saving", async () => {
+  const { field } = await startEditing(editors[0]);
+  fireEvent.change(field, { target: { value: "#abcdef" } });
+  server.gone = true;
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(await screen.findByText(noAccess)).toBeInTheDocument();
+});
+
+it("tokens: a server error in the background doesn't re-check access or close the editor", async () => {
+  const { client, field } = await startEditing(editors[0]);
+  fireEvent.change(field, { target: { value: "#abcdef" } });
+  const reads = server.summaryReads;
+  server.down = true;
+  await client.refetchQueries({ queryKey: ["ds", "abc", "draft"] });
+  await new Promise((r) => setTimeout(r, 50));
+  expect(server.summaryReads).toBe(reads);
+  expect(screen.getByLabelText(editors[0].label)).toHaveValue("#abcdef");
 });
